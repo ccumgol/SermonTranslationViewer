@@ -1,10 +1,14 @@
 # 프로젝트 인수인계 보고서 (translateViewer)
 
 > 영문: [handover.en.md](handover.en.md)
-> 함께 볼 문서: [README.md](../README.md) · [setup-guide.md](setup-guide.md) · [troubleshooting-log.md](troubleshooting-log.md)
+> 함께 볼 문서: [README.md](../README.md) · [setup-guide.md](setup-guide.md) · [troubleshooting-log.md](troubleshooting-log.md) · [analysis-report.md](analysis-report.md) · [collaboration-report.md](collaboration-report.md)
 
 이 문서는 후임 개발자가 이 프로젝트의 **의도·구조·결정 이유·함정**을 빠르게 이해하고
 개발을 이어갈 수 있도록 작성한 종합 인수인계 문서입니다.
+
+**최종 갱신: 2026-08-13** — 모듈 분리(7모듈)·보안 하드닝·운영 편의 기능 반영.
+그 이후의 세부 작업 이력·진행 상황은 [collaboration-report.md](collaboration-report.md)(협력 보고서)가
+단일 출처입니다.
 
 ---
 
@@ -46,11 +50,23 @@
 
 ## 3. 파일별 역할 (server/)
 
+> ⚠️ **2026-07-27 모듈 분리**: 1000줄이 넘던 `ws_server.py` 를 관심사별 7개 모듈로 쪼갰습니다.
+> `ws_server.py` 는 여전히 엔트리포인트지만 이제 **app·lifespan·HTTP 라우트·WebSocket 엔드포인트**만
+> 담당합니다. 기존 `from ws_server import X` 는 re-export 로 계속 동작하지만,
+> **monkeypatch·직접 참조는 실제 모듈**(hub/app_state/orchestration/commands 등)을 대상으로 하세요.
+
 | 파일 | 역할 | 알아둘 점 |
 |---|---|---|
-| `ws_server.py` | **엔트리포인트**. FastAPI + WebSocket 허브 + 상태(AppState) + 워커 관리 + 명령 처리 + 각종 엔드포인트 | 가장 큼. 대부분의 오케스트레이션이 여기 있음 |
-| `config.py` | `.env` 로드, 오디오 장치 파싱, 백엔드/토큰 선택 | 로컬 모드는 API 키 없어도 동작(키를 선택적으로 읽음) |
-| `audio_input.py` | `AudioCapture`(캡처+장치전환), `AudioFanout`(복제), `queue_chunks` | 콜백은 PortAudio 스레드 → 루프 스레드에서 drop-oldest 로 큐 적재 |
+| `ws_server.py` | **엔트리포인트**. FastAPI app·lifespan·HTTP 라우트(`/`,`/operator`,`/m`,`/qr.svg`,`/health` 등)·`/ws` 엔드포인트(Origin 검증·토큰 인증) | 분리 후 ~460줄. 하위 모듈을 re-export 함(`__all__`) |
+| `constants.py` | 설정 상수 총람(경로·env·상한·기본 스타일·색상) | 다른 서버 모듈에 의존하지 않는 최하위 |
+| `hub.py` | `Hub` — 전체 브로드캐스트 + **운영자 전용 채널**(`send_operators`) | 레벨처럼 잦은 정보는 운영자에게만. `unregister` 는 두 집합 모두 제거 |
+| `validation.py` | `_sanitize_style`/`_sanitize_languages`/`_is_hex_color` | 순수 함수 → 테스트 쉬움(화이트리스트 검증, M-2) |
+| `app_state.py` | `AppState`·`LangWorker`·전역 `state` 싱글턴 | 워커가 자막을 만들어 hub 로 push. 여러 모듈이 `state` 공유 |
+| `orchestration.py` | 백엔드 전환·`pipeline`·`apply_languages`·`set_broadcast`·하트비트(사용량/레벨) | 실제 운영 로직의 심장. `_should_auto_stop`(무발화 자동종료) 포함 |
+| `commands.py` | 운영자 명령 처리(`_handle_command`)·쿨다운·원고/게인/장치 | 쿨다운 상수·`MAX_SCRIPT_CHARS` 를 여기서 참조 |
+| `logging_setup.py` | `setup_logging()` — 표준 `logging` 설정(`LOG_LEVEL` env) | print 대신 로거 사용. 로거 이름이 예전 `[server]` 태그 역할 |
+| `config.py` | `.env` 로드, 오디오 장치 파싱, 백엔드/토큰 선택 | 로컬 모드는 API 키 없어도 동작(키를 선택적으로 읽음). 자동 토큰은 파일에 저장해 **재시작해도 재사용** |
+| `audio_input.py` | `AudioCapture`(캡처+장치전환+**레벨 게이지**+**소프트웨어 게인**), `AudioFanout`(복제), `queue_chunks` | 콜백은 PortAudio 스레드 → 루프 스레드에서 drop-oldest 로 큐 적재. 기동 시 장치 실패해도 **폴백 후 객체 유지**(운영 중 복구 가능) |
 | `translation_backend.py` | `TranslationBackend`/`TranslationSession` 프로토콜 + `GeminiBackend` | 세션 인터페이스: `run/set_target_language/stop` |
 | `live_session.py` | Gemini Live 세션 래퍼. **15분 세션 재개**, 런타임 언어 변경, 용어집 system_instruction | preview 모델 SDK 필드명에 의존 → 스펙 변화 시 여기부터 확인 |
 | `local_backend.py` | 오프라인: `KoreanSTT`(VAD 전사) + `LocalSession`(언어별 번역) + `LocalBackend` | 여러 개선(문장 단위·예열·전용 executor·원고/용어집)이 이 파일에 집약 |
@@ -205,13 +221,21 @@
 | `OPERATOR_TOKEN` | (없음) | 운영자 명령 보호 토큰 |
 | `AUTO_START` | 1 | 0이면 방송 종료 상태로 시작 |
 | `OPEN_BROWSER` | 1 | start.sh 자동 브라우저 열기 |
-| `LOG_TRANSCRIPTS` | (off) | 1이면 data/logs 에 JSONL |
+| `LOG_TRANSCRIPTS` | **1(켜짐)** | 0이면 끔. data/logs 에 `.txt`(사람용)+`.jsonl` 동시 저장 |
 | `COST_PER_MIN` / `IDLE_WARN_MIN` | 0.037 / 5 | 사용량 배지 |
+| `IDLE_STOP_MIN` | 0(끔) | 무발화 N분 시 **방송 자동 종료**(온라인 비용 방지). 예배 중 오종료 방지 위해 기본 off·넉넉히 |
+| `LOG_LEVEL` | INFO | 로그 레벨(DEBUG/WARNING 등) |
+| `ALLOWED_ORIGINS` | (없음) | WS Origin 화이트리스트 추가(프록시·다른 도메인용) |
+| `COMMAND_COOLDOWN_SEC` / `BACKEND_COOLDOWN_SEC` | 2 / 10 | 운영 명령 연타 방지 쿨다운 |
+| `MAX_SCRIPT_CHARS` / `MAX_WS_CLIENTS` / `WS_MAX_MESSAGE_BYTES` | 100000 / 100 / 512KB | 남용 방지 상한 |
+| `MAX_QR_TEXT_CHARS` | 512 | `/qr.svg` 텍스트 길이 상한 |
+| `LEVEL_PUSH_SEC` | 0.2 | 입력 레벨 게이지 전송 주기 |
 | `MT_MODEL` | translategemma:4b | 오프라인 번역 모델 |
 | `STT_MODEL` | Qwen/Qwen3-ASR-0.6B | 오프라인 STT 모델 |
 | `STT_MIN_SILENCE_SEC` | 0.9 | 발화 끊는 침묵(↑면 문장 단위·지연↑) |
 | `STT_MAX_SEGMENT_SEC` | 8 | 강제 분할 상한 |
-| `STT_SILENCE_RMS` | 0.015 | 침묵 음량 임계값 |
+| `STT_SILENCE_RMS` | 0.015 | 침묵 음량 임계값(≈-36.5dBFS). 입력이 이보다 작으면 **전사되지 않음** → 운영자 화면이 "너무 작음" 경고 |
+| `STT_MAX_JOIN_SEGMENTS` | 2 | VAD 강제분할 조각을 문장 끝까지 모아 번역(0=끔) |
 
 ---
 
@@ -221,18 +245,27 @@
 - 오프라인 다국어는 언어당 MT 호출 → 언어가 늘수록 느려짐(GPU 공유).
 - 온라인(Gemini) 은 자기 번역을 서버가 만들어 주므로, 원고 교정은 **표시(한국어)만** 바로잡고
   Gemini 의 번역 자체는 못 고침(로컬은 번역 전 교정이라 둘 다 고쳐짐).
-- 무발화 시 **자동 일시정지 없음**(경고만) — 예배 중 자동 중단은 위험해 의도적으로 보류.
-- VAD 가 문장 중간을 자르면 번역 문맥이 끊길 수 있음(직전 문장 문맥으로 일부 완화).
+  → 협력보고서 4.5 "전사/번역 분리" 아이디어가 이 한계를 정조준한다(아이디어 단계).
+- 오프라인 STT 는 입력이 `STT_SILENCE_RMS`(≈-36.5dBFS) 미만이면 **전부 침묵으로 버린다**.
+  게이지엔 신호가 보여도 전사가 안 될 수 있어 "너무 작음" 경고 + 입력 게인을 뒀다.
+- VAD 가 문장 중간을 자르면 번역 문맥이 끊길 수 있음(문장 재조합·직전 문장 문맥으로 완화).
 - i18n 은 사전 방식 → 언어 3개 이상이면 **로케일 파일 분리** 권장.
 - 15분 세션 재개는 preview SDK 필드명에 의존 → 모델/ SDK 변경 시 깨질 수 있음.
 
-**향후 과제(우선순위 제안)**
-1. **VAD 문장 재조합**: 강제 분할된 조각을 문장 끝까지 모아 한 번에 번역(정확도↑).
-2. **비용 자동 가드**: 무발화 N분 후 자동 방송 종료(옵션).
-3. **UI 다국어 확장**: 로케일 JSON + 플레이스홀더/복수 처리.
-4. **STT 가속**: draft-model(speculative decoding) 로 전사 속도↑.
-5. **로그 고도화**: SQLite + 사후 검토 UI, 세션별 통계.
-6. **Gemini 번역 보정**: system_instruction 강화 또는 출력 후처리 치환.
+**해결된 과거 과제**(2026-07~08, 협력보고서 3.x 참고)
+- ✅ VAD 문장 재조합(`STT_MAX_JOIN_SEGMENTS`) · ✅ 무발화 자동 방송 종료(`IDLE_STOP_MIN`, 기본 off)
+- ✅ 보안 하드닝(WS Origin 검증·자동 토큰·쿨다운·상한·보안헤더 등, analysis-report 6장 대부분)
+- ✅ 입력 레벨 게이지 + "너무 작음" 경고 + 소프트웨어 게인 · ✅ 장치 미연결 폴백·복구
+- ✅ `ws_server.py` 모듈 분리(7모듈) · ✅ `print`→`logging` · ✅ 토큰 입력 UX(sessionStorage)
+
+**남은 향후 과제(우선순위 제안)**
+1. **UI 다국어 확장**: 로케일 JSON + 플레이스홀더/복수 처리.
+2. **로그 고도화**: SQLite + 사후 검토 UI, 세션별 통계.
+3. **STT 가속**: draft-model(speculative decoding) 로 전사 속도↑.
+4. **preview SDK 방어적 처리**: 세션 재개 필드 접근을 방어적으로(회귀 위험 완화).
+5. **전사/번역 분리 + 엔진 자유 조합**(💡아이디어): Gemini 3.5 Transcribe 등 전사 전용 모델 +
+   별도 번역기 조합. 온라인에서도 원고 교정이 번역까지 반영되고 다국어 비용 효율↑ 기대.
+   지연·오프라인 강점 상실 등 트레이드오프가 있어 **PoC 실측 후 판단**. → 협력보고서 4.5
 
 ---
 
@@ -240,9 +273,12 @@
 
 - **저장소**: https://github.com/ccumgol/SermonTranslationViewer (main 브랜치가 안정).
   기능은 브랜치에서 작업 후 `--no-ff` 병합. `.env`·`data/`·`.claude/` 는 git 제외.
-- **테스트**: `GEMINI_API_KEY=test python -m pytest tests/ -q` (순수 로직 20+개).
-  실제 모델·오디오는 자동화 어려움 → 라이브 확인 필요.
-- **실행**: `./start.sh`(자동 브라우저) / `python -m server` / Windows `start.bat`·`start.ps1`.
+- **테스트**: `GEMINI_API_KEY=test python -m pytest tests/ -q` (**106개** — 순수 로직 + WS/인증·
+  남용방지·스타일검증·정보노출·레벨/게인·장치폴백 통합 테스트). 실제 모델·오디오는 라이브 확인 필요.
+  린트: `ruff check server/`(requirements-dev.txt).
+- **실행**: `./start.sh`(자동 브라우저, **포트 점유 시 종료 여부를 물음**) / `python -m server` /
+  Windows `start.bat`·`start.ps1`. **종료**: 실행 터미널에서 `Ctrl+C`, 터미널을 닫아
+  백그라운드에 남았으면 `./stop.sh`(고아 프로세스 정리).
 - **리소스**: 오프라인은 MLX(Metal GPU) + Ollama(12B/4B) 로 RAM·GPU 를 크게 씀. 24GB 에서
   4b 권장. 안 쓸 땐 방송 종료·`ollama stop` 으로 메모리 반환.
 - **Antigravity IDE 크래시**: 이 프로젝트를 IDE로 열면 `.venv`(수천 파일) 인덱싱 + 로컬 모델

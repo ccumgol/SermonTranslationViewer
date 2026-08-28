@@ -1,10 +1,14 @@
 # Project Handover Report (translateViewer)
 
 > 한국어: [handover.md](handover.md)
-> See also: [README.en.md](../README.en.md) · [setup-guide.en.md](setup-guide.en.md) · [troubleshooting-log.en.md](troubleshooting-log.en.md)
+> See also: [README.en.md](../README.en.md) · [setup-guide.en.md](setup-guide.en.md) · [troubleshooting-log.en.md](troubleshooting-log.en.md) · [analysis-report.en.md](analysis-report.en.md) · [collaboration-report.en.md](collaboration-report.en.md)
 
 This document helps a successor quickly understand the project's **intent, structure,
 decision rationale, and pitfalls**, and continue development.
+
+**Last updated: 2026-08-13** — reflects the module split (7 modules), security hardening, and
+operational conveniences. For detailed work history and status after that date,
+[collaboration-report.en.md](collaboration-report.en.md) is the single source of truth.
 
 ---
 
@@ -50,14 +54,27 @@ subtitles to a projector, OBS, and attendees' phones.**
 
 ## 3. File responsibilities (server/)
 
+> ⚠️ **Module split, 2026-07-27**: `ws_server.py`, which had grown past 1000 lines, was split
+> into 7 modules by concern. `ws_server.py` is still the entrypoint but now only owns the
+> **app, lifespan, HTTP routes, and the WebSocket endpoint**. Existing `from ws_server import X`
+> keeps working through re-exports, but **monkeypatching and direct references should target the
+> real module** (hub / app_state / orchestration / commands, etc.).
+
 | File | Role | Notes |
 |---|---|---|
-| `ws_server.py` | **Entrypoint**. FastAPI + WebSocket hub + AppState + worker mgmt + commands + endpoints | Largest; most orchestration lives here |
-| `config.py` | Loads `.env`, parses audio device, backend/token selection | Local mode works without an API key (key read optionally) |
-| `audio_input.py` | `AudioCapture` (capture + device switch), `AudioFanout`, `queue_chunks` | Callback runs on PortAudio thread → enqueue on loop thread, drop-oldest |
+| `ws_server.py` | **Entrypoint**. FastAPI app · lifespan · HTTP routes (`/`, `/operator`, `/m`, `/qr.svg`, `/health`, …) · `/ws` endpoint (Origin check, token auth) | ~460 lines after the split. Re-exports the submodules (`__all__`) |
+| `constants.py` | All configuration constants (paths, env, caps, default style, colors) | Lowest layer; depends on no other server module |
+| `hub.py` | `Hub` — global broadcast + **operator-only channel** (`send_operators`) | Frequent data such as levels goes only to operators. `unregister` removes from both sets |
+| `validation.py` | `_sanitize_style` / `_sanitize_languages` / `_is_hex_color` | Pure functions → easy to test (whitelist validation, M-2) |
+| `app_state.py` | `AppState` · `LangWorker` · the global `state` singleton | Workers produce subtitles and push them to the hub. Several modules share `state` |
+| `orchestration.py` | Backend switching · `pipeline` · `apply_languages` · `set_broadcast` · heartbeat (usage/level) | The heart of runtime behavior. Includes `_should_auto_stop` (idle auto-stop) |
+| `commands.py` | Operator command handling (`_handle_command`) · cooldowns · script/gain/device | Cooldown constants and `MAX_SCRIPT_CHARS` are referenced here |
+| `logging_setup.py` | `setup_logging()` — standard `logging` configuration (`LOG_LEVEL` env) | Use the logger instead of print. Logger names replace the old `[server]` tags |
+| `config.py` | Loads `.env`, parses audio device, backend/token selection | Local mode works without an API key (key read optionally). The auto-generated token is persisted to a file so it **survives restarts** |
+| `audio_input.py` | `AudioCapture` (capture + device switch + **level meter** + **software gain**), `AudioFanout`, `queue_chunks` | Callback runs on PortAudio thread → enqueue on loop thread, drop-oldest. If the device fails at startup it **falls back but keeps the object** (recoverable while running) |
 | `translation_backend.py` | `TranslationBackend`/`TranslationSession` protocols + `GeminiBackend` | Session interface: `run/set_target_language/stop` |
 | `live_session.py` | Gemini Live wrapper. **15-min session resumption**, runtime language change, glossary system_instruction | Depends on preview SDK field names → check here first if spec changes |
-| `local_backend.py` | Offline: `KoreanSTT` (VAD transcribe) + `LocalSession` (per-language MT) + `LocalBackend` | Many improvements concentrated here |
+| `local_backend.py` | Offline: `KoreanSTT` (VAD transcribe) + `LocalSession` (per-language MT) + `LocalBackend` | Many improvements (sentence-level MT, warmup, dedicated executor, script/glossary) are concentrated here |
 | `subtitle_engine.py` | `RollingTranscript` (accumulate deltas, time-based newline, tail) | Pure logic → tested |
 | `glossary.py` | Glossary load / fix (correction) / term (translation hint) | Post-processing, not STT context (avoids hallucination) |
 | `sermon_script.py` | Extract terms from the script + **phonetic transcription correction** | Conservative: syllable edit distance ≤ 1 |
@@ -210,13 +227,21 @@ separate error layers (auth/permission/billing/data); verify post-cutoff specs a
 | `OPERATOR_TOKEN` | (none) | Operator command auth token |
 | `AUTO_START` | 1 | 0 = start with broadcast stopped |
 | `OPEN_BROWSER` | 1 | start.sh auto-open browser |
-| `LOG_TRANSCRIPTS` | (off) | 1 = JSONL in data/logs |
+| `LOG_TRANSCRIPTS` | **1 (on)** | 0 turns it off. Writes both `.txt` (human-readable) and `.jsonl` to data/logs |
 | `COST_PER_MIN` / `IDLE_WARN_MIN` | 0.037 / 5 | Usage badge |
+| `IDLE_STOP_MIN` | 0 (off) | **Auto-stop the broadcast** after N idle minutes (prevents online cost). Off by default and set generously, to avoid stopping mid-service |
+| `LOG_LEVEL` | INFO | Log level (DEBUG/WARNING, …) |
+| `ALLOWED_ORIGINS` | (none) | Extra entries for the WS Origin whitelist (proxies / other domains) |
+| `COMMAND_COOLDOWN_SEC` / `BACKEND_COOLDOWN_SEC` | 2 / 10 | Cooldowns against rapid-fire operator commands |
+| `MAX_SCRIPT_CHARS` / `MAX_WS_CLIENTS` / `WS_MAX_MESSAGE_BYTES` | 100000 / 100 / 512KB | Abuse-prevention caps |
+| `MAX_QR_TEXT_CHARS` | 512 | Text length cap for `/qr.svg` |
+| `LEVEL_PUSH_SEC` | 0.2 | Input level-meter push interval |
 | `MT_MODEL` | translategemma:4b | Offline MT model |
 | `STT_MODEL` | Qwen/Qwen3-ASR-0.6B | Offline STT model |
 | `STT_MIN_SILENCE_SEC` | 0.9 | Utterance-ending pause (higher = sentence-level, more latency) |
 | `STT_MAX_SEGMENT_SEC` | 8 | Force-cut cap |
-| `STT_SILENCE_RMS` | 0.015 | Silence RMS threshold |
+| `STT_SILENCE_RMS` | 0.015 | Silence RMS threshold (≈-36.5 dBFS). Input quieter than this is **never transcribed** → the operator screen shows a "too quiet" warning |
+| `STT_MAX_JOIN_SEGMENTS` | 2 | Join VAD force-cut fragments up to a sentence end before translating (0 = off) |
 
 ---
 
@@ -226,18 +251,34 @@ separate error layers (auth/permission/billing/data); verify post-cutoff specs a
 - Offline multi-language calls MT per language → slows as languages grow (shared GPU).
 - Online (Gemini) produces its own translation server-side, so script correction only fixes
   the **displayed Korean**, not Gemini's translation (local corrects before translating, fixing both).
-- **No auto-pause** on idle (warning only) — auto-stopping mid-service is risky, intentionally deferred.
-- VAD cutting mid-sentence can break translation context (partly mitigated by prev-sentence context).
+  → The "split transcription and translation" idea in collaboration report 4.5 targets exactly
+  this limitation (still an idea).
+- Offline STT **discards everything as silence** when the input is below `STT_SILENCE_RMS`
+  (≈-36.5 dBFS). The meter can show signal while nothing is transcribed, hence the "too quiet"
+  warning and the input gain control.
+- VAD cutting mid-sentence can break translation context (mitigated by sentence re-assembly and
+  prev-sentence context).
 - i18n is dictionary-based → 3+ languages warrant **per-locale files**.
 - 15-min resumption depends on preview SDK field names → may break if the model/SDK changes.
 
-**Future work (suggested priority)**
-1. **VAD sentence re-assembly**: gather force-cut fragments until a real sentence end, translate once.
-2. **Cost auto-guard**: auto-stop broadcast after N idle minutes (optional).
-3. **UI i18n scaling**: locale JSON + placeholders/plurals.
-4. **STT acceleration**: draft-model (speculative decoding).
-5. **Logging upgrade**: SQLite + review UI, per-session stats.
-6. **Gemini translation correction**: stronger system_instruction or output post-processing.
+**Resolved past items** (2026-07 – 08, see collaboration report 3.x)
+- ✅ VAD sentence re-assembly (`STT_MAX_JOIN_SEGMENTS`) · ✅ idle auto-stop of the broadcast
+  (`IDLE_STOP_MIN`, off by default)
+- ✅ Security hardening (WS Origin check, auto token, cooldowns, caps, security headers, etc. —
+  most of analysis report §6)
+- ✅ Input level meter + "too quiet" warning + software gain · ✅ device-missing fallback & recovery
+- ✅ `ws_server.py` module split (7 modules) · ✅ `print` → `logging` · ✅ token-entry UX (sessionStorage)
+
+**Remaining future work (suggested priority)**
+1. **UI i18n scaling**: locale JSON + placeholders/plurals.
+2. **Logging upgrade**: SQLite + review UI, per-session stats.
+3. **STT acceleration**: draft-model (speculative decoding) for faster transcription.
+4. **Defensive preview-SDK handling**: access session-resumption fields defensively (lower regression risk).
+5. **Split transcription and translation + free engine mixing** (💡 idea): pair a
+   transcription-only model such as Gemini 3.5 Transcribe with a separate translator. Expected to
+   make script correction reach the translation online too, and improve multi-language cost
+   efficiency. Trade-offs (latency, losing the offline strength) mean this needs a
+   **measured PoC before deciding**. → collaboration report 4.5
 
 ---
 
@@ -245,9 +286,14 @@ separate error layers (auth/permission/billing/data); verify post-cutoff specs a
 
 - **Repo**: https://github.com/ccumgol/SermonTranslationViewer (main is stable). Work on
   branches, merge `--no-ff`. `.env`, `data/`, `.claude/` are git-ignored.
-- **Tests**: `GEMINI_API_KEY=test python -m pytest tests/ -q` (20+ pure-logic tests). Real
-  models/audio are hard to automate → live checks needed.
-- **Run**: `./start.sh` (auto-browser) / `python -m server` / Windows `start.bat`·`start.ps1`.
+- **Tests**: `GEMINI_API_KEY=test python -m pytest tests/ -q` (**106 tests** — pure logic plus
+  integration tests for WS/auth, abuse prevention, style validation, information disclosure,
+  level/gain, and device fallback). Real models/audio still need live checks.
+  Lint: `ruff check server/` (requirements-dev.txt).
+- **Run**: `./start.sh` (auto-browser; **asks whether to kill the process if the port is in
+  use**) / `python -m server` / Windows `start.bat`·`start.ps1`. **Stop**: `Ctrl+C` in the
+  terminal that runs it; if you closed the terminal and it is still running in the background,
+  use `./stop.sh` (cleans up orphaned processes).
 - **Resources**: offline uses MLX (Metal GPU) + Ollama (12B/4B), heavy on RAM/GPU. Prefer 4b on
   24GB; stop broadcast / `ollama stop` to release memory.
 - **Antigravity IDE crashes**: opening this project in the IDE can crash the shared backend

@@ -12,6 +12,20 @@ focuses on **assessment and recommendations**.
 
 ---
 
+> ## ⚠️ This document is a **snapshot of the 2026-07-07 diagnosis** (most items since resolved)
+>
+> The assessments and findings below describe the state at diagnosis time and are **deliberately
+> preserved as-is** (a record of what was found and why it was fixed). **The current state is
+> different** — see [collaboration-report.en.md](collaboration-report.en.md) for the latest status.
+>
+> | Area | At diagnosis (2026-07-07) | Now (2026-08-13) |
+> |---|---|---|
+> | Security | 2 CRITICAL + 4 HIGH, etc. | **C-1·C-2·H-1·H-3·H-4·M-1·M-2·M-3·M-5·L-1 done.** Remaining: H-2 (HTTPS/WSS — deferred, LAN-only) |
+> | Testing | 20 (pure logic only) | **106** (incl. WS, auth, abuse prevention, validation, level/gain, device fallback integration) |
+> | Code structure | Responsibility concentrated in `ws_server.py` (689 lines) | **Split into 7 modules** (constants/hub/validation/app_state/orchestration/commands + ws_server at 460 lines) |
+> | Logging | `print`-based | **Moved to `logging`** (`LOG_LEVEL`) |
+> | Usability | Token UX, cost guard, etc. lacking | Token sessionStorage, idle auto-stop, input gain, stronger connection status, 1920x1080 layout, etc. done |
+
 ## 0. At a Glance (Summary)
 
 | Area | Rating | Basis |

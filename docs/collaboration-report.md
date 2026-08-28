@@ -98,7 +98,7 @@ Agent 가 갑자기 멈췄을 때 사용자는 다음 한 줄만 남겨도 충�
 | **사용자 (소유자)** | 요구사항 정의·우선순위 결정, 실기기 테스트, 결제·API 키 관리, 방향 승인 | 계속 |
 | **Agent A** (분석 담당) | 코드베이스 정밀 분석 → [analysis-report.md](analysis-report.md) 작성(보안 CRITICAL 2건 등 발견) | 2026-07-07 |
 | **Agent B / Claude** (구현 담당) | 초기 전체 구현 + 문서화, 분석 결과 검증 및 **보안 1단계 하드닝** 구현 | 2026-07-08 |
-| **Agent C / Claude** (Opus 4.8) | 운영자 화면 사용성 수정: 전사영역 스크롤 + 입력볼륨 부족 경고(오프라인 STT 임계값 미달 진단) | 2026-07-26 |
+| **Agent C / Claude** (Opus 4.8) | 운영자 화면 사용성(스크롤·볼륨경고·게인·연결상태·1920x1080 배치·OBS URL 복사), 운영 안정화(포트충돌 방지·stop.sh·무발화 자동종료·토큰 UX), 코드품질(logging 전환·**ws_server 7모듈 분리**), 문서 정비 | 2026-08-13 |
 
 > 협업 방식: **Agent A 가 진단 → 사용자가 우선순위 결정 → Agent B 가 구현·검증**
 > 이 흐름이 잘 작동했습니다(분석의 CRITICAL 2건이 실제 취약점으로 재현·확인됨).
@@ -107,13 +107,17 @@ Agent 가 갑자기 멈췄을 때 사용자는 다음 한 줄만 남겨도 충�
 
 ## 2. 프로젝트 현재 상태 요약
 
+> 기준: 2026-08-13
+
 | 항목 | 상태 |
 |---|---|
-| 기능 완성도 | **운영 가능**. 온/오프라인 2-track, 다국어 1~3개, 모바일 자막·QR, 원고 교정 등 |
-| 테스트 | **72개 통과** — 단위 20 + WS·인증 11 + 남용방지 8 + 스타일 10 + 정보노출 16 + VAD재조합 7 |
-| 문서 | README·setup-guide·troubleshooting·handover·analysis (한/영) |
-| 보안 | **C-1·C-2·H-1·H-3·H-4·M-1·M-2·M-3·M-5·L-1 완료**. 남은 항목: H-2(HTTPS/WSS) — 외부 노출 시에만 필요 |
-| 배포 | 로컬 LAN 전제. main 은 안정, 기능은 브랜치에서 작업 후 병합 |
+| 기능 완성도 | **운영 가능**. 온/오프라인 2-track, 다국어 1~3개, 모바일 자막·QR, 원고 교정, 입력 레벨·게인, 무발화 자동종료(옵션), OBS URL 복사 |
+| 테스트 | **106개 통과** — 순수로직 + WS·인증 11 + 남용방지 8 + 스타일 10 + 정보노출 16 + VAD재조합 7 + 레벨/게인 + 장치폴백 8 등 |
+| 코드 구조 | `ws_server.py` **7모듈 분리**(constants/hub/validation/app_state/orchestration/commands + ws_server 460줄), `print`→`logging`, ruff 도입 |
+| 문서 | README·setup-guide·troubleshooting·handover·analysis·collaboration (한/영). **세부 이력은 이 문서가 단일 출처** |
+| 보안 | **C-1·C-2·H-1·H-3·H-4·M-1·M-2·M-3·M-5·L-1 완료**. 남은 항목: H-2(HTTPS/WSS) — 외부 노출 시에만 필요(LAN 전용이라 보류) |
+| 운영 편의 | start.sh 포트 선점검(y/N), `stop.sh`(고아 서버 정리), 토큰 sessionStorage, 1920x1080 한 화면 배치 |
+| 배포 | 로컬 LAN 전제. main 은 안정, 위험한 변경은 브랜치에서 작업 후 `--no-ff` 병합 |
 
 ---
 
@@ -629,6 +633,44 @@ ws_server.py(460)    FastAPI app·lifespan·HTTP 라우트·ws_endpoint (엔트�
 계속 되지만, **monkeypatch·직접 참조는 실제 모듈**(hub/app_state/orchestration/commands 등)을
 대상으로 해야 한다.
 
+### 3.17 토큰 입력 UX 개선 (2026-07-27, Agent C)
+운영자 토큰이 URL `?token=` 로만 전달돼, 매번 긴 주소가 필요하고 토큰 없는 주소로
+접속하면 인증이 안 됐다. 개선:
+- **URL > sessionStorage 우선순위**: URL 에 토큰이 있으면 쓰고 sessionStorage 에 저장,
+  없으면 저장된 값을 쓴다. → start.sh 가 연 URL 로 최초 접속하면 저장되어, 이후
+  `/operator`(토큰 없는 주소)·재방문에서도 동작.
+- **auth_error 시 prompt**: 토큰이 없거나 틀리면 한 번 입력받아 저장(URL 편집·재접속 없이
+  이어서 조작). 새로 입력하면 다음에 또 틀릴 때 다시 묻는다(연타 시 반복 억제).
+- 사생활 보호 모드 등 저장 실패는 `try/catch` 로 무해 처리(URL 토큰으로 계속 동작).
+- i18n `tokenPrompt`(한/영). 검증: 브라우저에서 URL우선·저장값재사용·저장 동작, 콘솔 무오류.
+- 파일: `web/operator/index.html`. (H-2 의 sessionStorage 부분 반영; HTTPS/WSS 는 LAN 전용이라 보류)
+
+### 3.18 운영자 대시보드 1920x1080 한 화면 배치 (2026-07-27, Agent C)
+운영자 카드가 세로로 8개 쌓여 1080 을 넘겨 스크롤이 필요했다. 1920 폭을 활용해 2열로 배치.
+- **2열 그리드**: 카드 대부분에서 `.full` 제거(상태바·송출제어만 전체폭 유지) →
+  오디오|모바일, 언어|원고, 전사|번역 이 나란히. `align-items:start` 로 높이 다른 카드 정렬.
+- **여백 조밀화**: body padding 24→12/18, grid gap 16→10, card padding 16→11,
+  h1·label 여백 축소, `.source`/`.target-line` max-height·폰트 소폭↓, 원고 textarea rows 4→2.
+- **검증(1920x1080 실측)**: 빈 상태 마지막카드 bottom 644px, **최악 케이스**(한국어 전사 가득 +
+  번역 3언어 가득)에서도 `overflow 0`(한 화면). 스크린샷으로 배치·가독성 확인.
+- 파일: `web/operator/index.html`(운영자 화면만). 송출 자막(/)·모바일(/m)은 미변경.
+- **재배치 최종(2026-08-13, 요청 테이블 구조)**: 상태바(full) / **오디오(왼) · 모바일+원고(오른 `.col`)** /
+  번역 언어(full) / 송출 제어(full) / 전사·번역. 번역 언어를 전체폭으로 내리고 왼쪽 열은 오디오 단독.
+  오른쪽 `.col` 에 모바일 자막주소 위 설교 원고를 이어 붙임. 1920x1080 에서 `overflow 0` 확인.
+
+### 3.19 송출 제어에 OBS 브라우저 소스 URL 복사 버튼 (2026-08-13, Agent C)
+OBS '브라우저' 소스로 자막을 넣는 것은 원래 가능했으나(URL 직접 입력) 봉사자가 주소를
+정확히 치는 마찰이 있었다. 사용자 선택(A안: 복사 편의)으로 버튼 추가.
+- 송출 제어에 **"📋 OBS URL 복사"** 버튼. 클릭 → 송출화면(/) URL(`http://localhost:PORT/`)을
+  클립보드 복사(clipboard API, 실패 시 `execCommand` 폴백) + 안내 메시지.
+- `/lan-info` 로 LAN IP 를 받아 "다른 PC 의 OBS 면 `http://<IP>:PORT/`" 도 함께 안내.
+- 안내에 권장 설정(폭 1920·높이 1080, 배경 그린스크린+OBS 크로마키) 포함. i18n 한/영.
+- 값은 location·서버 lan-info 유래라 `textContent` 로만 렌더(XSS 안전).
+- OBS WebSocket 자동 제어(C안)는 환경 의존·복잡으로 미채택. 파일: `web/operator/index.html`.
+- 검증: 버튼·메시지 렌더·샘플 메시지 구성·콘솔 무오류. 실제 복사는 실서버(localhost)에서 동작.
+
+---
+
 ## 4. 작업 보드 (Work Board)
 
 상태: 🔴 미착수 · 🟡 진행중 · 🟢 완료 · ⚪ 보류(의도적)
@@ -682,6 +724,54 @@ ws_server.py(460)    FastAPI app·lifespan·HTTP 라우트·ws_endpoint (엔트�
 | i18n 로케일 파일 분리 | 🔴 미착수 | 언어 3개 이상일 때 |
 | 로그 SQLite + 검토 UI | 🔴 미착수 | 현재 JSONL |
 | STT 가속(draft model) | 🔴 미착수 | |
+| **전사/번역 분리 + 엔진 자유 조합** | 💡 아이디어 | 아래 4.5 참고 (2026-08-13 논의, 지금은 검토만) |
+
+### 4.5 💡 아이디어: 전사/번역 분리 + 엔진 자유 조합 (2026-08-13 논의)
+
+> **상태: 아이디어 단계(구현 미착수).** 사용자와 논의만 한 내용이며, 착수 전 실측·PoC 필요.
+
+**배경 — Gemini 3.5 Transcribe 등장(2026-08-26 preview)**
+- 음성→텍스트 **전사 전용** 모델(번역 없음). WER 스트리밍 4.0%/비스트리밍 2.6%, 85+ 언어,
+  약 $0.005/분. `gemini-3.5-transcribe`(녹음, Interactions API) +
+  `gemini-3.5-transcribe-live`(실시간, Live API) 쌍.
+- 현재 온라인 백엔드 `gemini-3.5-live-translate` 와 **같은 Gemini 3 Pro 기반이지만 별개 모델**.
+  live-translate 는 **단일 audio-to-audio**(전사→번역 캐스케이드 아님)이고, Transcribe 는
+  전사 전용으로 **기능이 추가**됐다(전사부만 떼어낸 것이 아님).
+- Transcribe 신기능 중 **이 프로젝트의 과거 우회책과 직결**되는 것:
+  ① **커스텀 어휘** — 오류보고서 6-2 "STT context 에 성경 용어 주입 시 환각"으로 폐기하고
+     후처리 교정으로 우회했던 문제를 모델 차원에서 지원 가능
+  ② **필러 제거·자기수정 정리** — 6-3 "필러 환각" 과 직결
+  ③ 다중 화자·단어 타임스탬프, 함수 호출
+
+**아이디어 — 백엔드를 `Transcriber`(전사) + `Translator`(번역) 두 축으로 일반화**
+- 지금도 **오프라인 백엔드는 이미 분리 구조**다: `KoreanSTT`(전사) → "sentence" 이벤트 →
+  `LocalSession` → `translate()`(번역). 전사 1회 → 번역 N회.
+  반면 온라인 `GeminiBackend` 는 음성→번역이 **한 모델에 묶여** 분리 불가.
+- 이를 `Transcriber`/`Translator` 프로토콜로 쪼개고 `CompositeBackend(전사기, 번역기)` 로
+  조립하면 **자유 조합**이 된다:
+  - 전사: Qwen3-ASR(오프라인) / Gemini 3.5 Transcribe(온라인)
+  - 번역: TranslateGemma(오프라인) / Gemini 텍스트(온라인) / **Claude 등 외부 LLM**(온라인)
+  - 전사·번역의 온·오프를 **각각** 선택하는 하이브리드도 가능(최대 4조합)
+
+**기대 효과**
+1. **handover 9장 한계 해소**: "온라인은 Gemini 가 번역까지 만들어 줘서 원고 교정이 한국어
+   표시만 고치고 번역은 못 고침" → 전사 후 **교정된 텍스트를 번역**하므로 번역까지 정확해짐
+   (오프라인이 이미 쓰는 구조를 온라인에도 적용).
+2. **다국어 비용 효율**: 전사 1회 + 번역 N회 → 현재 "언어당 live-translate 세션"(≈$0.037/분×언어)
+   대비 유리할 수 있음(실측 필요).
+3. 전사 품질↑(필러 제거·커스텀 어휘), 번역 품질↑(신학 용어·문맥에 강한 LLM 선택 가능).
+
+**리스크·검토할 점 (착수 전 반드시)**
+- **지연**: 2단계 파이프라인(전사→번역) + LLM 왕복으로 실시간성이 나빠질 수 있음.
+  live-translate 의 단일 모델 대비 손해일 가능성 → **PoC 로 실측**해야 함.
+- **하이브리드의 대가**: 전사·번역 중 하나라도 온라인이면 **"인터넷 없이 동작"이라는 오프라인의
+  최대 강점이 사라진다.** 무인터넷 대비가 목적이면 둘 다 오프라인이어야 함.
+- **비용**: 번역 LLM 은 언어 수 × 문장 수만큼 토큰 과금.
+- **preview 의존**: Transcribe 는 preview → SDK 필드·안정성 변동 위험(이 프로젝트 관례상 실측 필수).
+- 구현 범위: 백엔드 인터페이스 일반화 + 운영자 UI(전사기/번역기 각각 선택) + 설정·문서.
+
+**권장 착수 순서(하게 된다면)**: ① 작은 PoC 로 Gemini Transcribe 전사 품질·지연 실측
+→ ② 번역기 후보 1개로 문장 단위 지연 실측 → ③ 수치가 납득되면 인터페이스 일반화 설계.
 
 ---
 
@@ -715,15 +805,23 @@ ws_server.py(460)    FastAPI app·lifespan·HTTP 라우트·ws_endpoint (엔트�
   스트리밍 STT 붕괴 등 모두 실측으로 잡았음).
 - **온라인/오프라인 대칭성 유지**: 새 기능은 가능하면 `TranslationBackend` 뒤에서.
 - **문서 동시 갱신**: 동작을 바꾸면 README·setup-guide 의 해당 문구도 고칠 것.
-- **테스트 필수 통과**: `GEMINI_API_KEY=test python -m pytest tests/ -q`
+- **테스트 필수 통과**: `GEMINI_API_KEY=test python -m pytest tests/ -q` (현재 106개).
+  린트는 `ruff check server/`.
 - **서버 재기동 시 포트 확인**: 옛 프로세스가 8000 을 잡고 있으면 **구버전이 응답**해
-  수정이 반영되지 않은 것처럼 보입니다(이번에 실제로 겪음).
-  `lsof -ti:8000 | xargs kill -9` 후 기동하세요.
+  수정이 반영되지 않은 것처럼 보입니다. 이제 `./start.sh` 가 **선점검 후 종료 여부를 묻고**,
+  `./stop.sh` 로 고아 프로세스를 정리할 수 있습니다(수동: `lsof -ti:8000 -sTCP:LISTEN | xargs kill`).
+- **모듈 분리 후 참조 주의**: `from ws_server import X` 는 re-export 로 계속 되지만,
+  **monkeypatch·직접 참조는 실제 모듈**(hub/app_state/orchestration/commands/validation/constants)을
+  대상으로 해야 합니다(re-export 는 값 바인딩이라 패치가 안 먹습니다).
 
 ### 열린 질문 (사용자 결정 필요)
-- 무발화 **자동 방송 종료**를 넣을지? (비용 절감 ↔ 예배 중 오종료 위험)
-- 이 서버를 **외부(ngrok 등)에 노출**할 계획이 있는지? 있다면 H-2(HTTPS/WSS)가 필수가 됨.
-- `ws_server.py` **모듈 분리**를 지금 할지, 기능 안정화 후로 미룰지?
+- 이 서버를 **외부(ngrok 등)에 노출**할 계획이 있는지? → 2026-08-13 현재 **LAN 전용**으로 확정,
+  H-2(HTTPS/WSS)는 보류. 외부 노출 계획이 생기면 H-2 가 필수가 됩니다.
+- **전사/번역 분리 + 엔진 자유 조합**(4.5 아이디어)을 PoC 로 검증해 볼지? (지연·비용 실측 필요)
+
+### 해결된 질문(기록)
+- ~~무발화 자동 방송 종료를 넣을지?~~ → **넣음**(`IDLE_STOP_MIN`, 기본 off, 2026-07-27).
+- ~~`ws_server.py` 모듈 분리를 지금 할지?~~ → **완료**(7모듈, 브랜치 작업 후 병합, 2026-07-27).
 
 ---
 
@@ -731,6 +829,8 @@ ws_server.py(460)    FastAPI app·lifespan·HTTP 라우트·ws_endpoint (엔트�
 
 | 날짜 | 갱신자 | 내용 |
 |---|---|---|
+| 2026-08-13 | Claude (Agent C) | **문서 일괄 정비 + 전사/번역 분리 아이디어 정리**(4.5) — handover(모듈분리 반영·env 총람·향후과제 재작성)·setup-guide(stop.sh·볼륨경고/게인·OBS URL 복사)·analysis-report(진단시점 배너)·협력보고서 2장/참여자/인계메모 현행화 |
+| 2026-08-13 | Claude (Agent C) | **송출 제어 OBS URL 복사 버튼**(3.19) · **대시보드 재배치**(3.18 후속: 오디오 단독 · 모바일+원고 세로 · 번역언어 전체폭) |
 | 2026-07-27 | Claude (Agent C) | **운영자 대시보드 1920x1080 배치**(3.18) — 2열 그리드(.full 제거)+여백 조밀화. 최악 케이스도 overflow 0, 한 화면 |
 | 2026-07-27 | Claude (Agent C) | **토큰 입력 UX 완료**(3.17) — URL>sessionStorage 우선순위·저장, auth_error prompt 입력. 재방문·토큰없는 주소도 동작 |
 | 2026-07-27 | Claude (Agent C) | **코드품질 2단계: ws_server 모듈 분리 완료**(3.16) — 1020줄+→7모듈(constants/hub/validation/app_state/orchestration/commands), ws_server 460줄. 브랜치 작업 후 병합, 각 단계 106 passed, ruff 도입 |
@@ -763,59 +863,6 @@ ws_server.py(460)    FastAPI app·lifespan·HTTP 라우트·ws_endpoint (엔트�
 ### 현재 진행 중
 ```
 (진행 중 작업 없음 — 송출 제어 OBS URL 복사 버튼 완료. 3.19 참고)
-```
-
-### 3.19 송출 제어에 OBS 브라우저 소스 URL 복사 버튼 (2026-08-13, Agent C)
-OBS '브라우저' 소스로 자막을 넣는 것은 원래 가능했으나(URL 직접 입력) 봉사자가 주소를
-정확히 치는 마찰이 있었다. 사용자 선택(A안: 복사 편의)으로 버튼 추가.
-- 송출 제어에 **"📋 OBS URL 복사"** 버튼. 클릭 → 송출화면(/) URL(`http://localhost:PORT/`)을
-  클립보드 복사(clipboard API, 실패 시 `execCommand` 폴백) + 안내 메시지.
-- `/lan-info` 로 LAN IP 를 받아 "다른 PC 의 OBS 면 `http://<IP>:PORT/`" 도 함께 안내.
-- 안내에 권장 설정(폭 1920·높이 1080, 배경 그린스크린+OBS 크로마키) 포함. i18n 한/영.
-- 값은 location·서버 lan-info 유래라 `textContent` 로만 렌더(XSS 안전).
-- OBS WebSocket 자동 제어(C안)는 환경 의존·복잡으로 미채택. 파일: `web/operator/index.html`.
-- 검증: 버튼·메시지 렌더·샘플 메시지 구성·콘솔 무오류. 실제 복사는 실서버(localhost)에서 동작.
-
-### 3.18 운영자 대시보드 1920x1080 한 화면 배치 (2026-07-27, Agent C)
-운영자 카드가 세로로 8개 쌓여 1080 을 넘겨 스크롤이 필요했다. 1920 폭을 활용해 2열로 배치.
-- **2열 그리드**: 카드 대부분에서 `.full` 제거(상태바·송출제어만 전체폭 유지) →
-  오디오|모바일, 언어|원고, 전사|번역 이 나란히. `align-items:start` 로 높이 다른 카드 정렬.
-- **여백 조밀화**: body padding 24→12/18, grid gap 16→10, card padding 16→11,
-  h1·label 여백 축소, `.source`/`.target-line` max-height·폰트 소폭↓, 원고 textarea rows 4→2.
-- **검증(1920x1080 실측)**: 빈 상태 마지막카드 bottom 644px, **최악 케이스**(한국어 전사 가득 +
-  번역 3언어 가득)에서도 `overflow 0`(한 화면). 스크린샷으로 배치·가독성 확인.
-- 파일: `web/operator/index.html`(운영자 화면만). 송출 자막(/)·모바일(/m)은 미변경.
-- **재배치 최종(2026-08-13, 요청 테이블 구조)**: 상태바(full) / **오디오(왼) · 모바일+원고(오른 `.col`)** /
-  번역 언어(full) / 송출 제어(full) / 전사·번역. 번역 언어를 전체폭으로 내리고 왼쪽 열은 오디오 단독.
-  오른쪽 `.col` 에 모바일 자막주소 위 설교 원고를 이어 붙임. 1920x1080 에서 `overflow 0` 확인.
-
-### 3.17 토큰 입력 UX 개선 (2026-07-27, Agent C)
-운영자 토큰이 URL `?token=` 로만 전달돼, 매번 긴 주소가 필요하고 토큰 없는 주소로
-접속하면 인증이 안 됐다. 개선:
-- **URL > sessionStorage 우선순위**: URL 에 토큰이 있으면 쓰고 sessionStorage 에 저장,
-  없으면 저장된 값을 쓴다. → start.sh 가 연 URL 로 최초 접속하면 저장되어, 이후
-  `/operator`(토큰 없는 주소)·재방문에서도 동작.
-- **auth_error 시 prompt**: 토큰이 없거나 틀리면 한 번 입력받아 저장(URL 편집·재접속 없이
-  이어서 조작). 새로 입력하면 다음에 또 틀릴 때 다시 묻는다(연타 시 반복 억제).
-- 사생활 보호 모드 등 저장 실패는 `try/catch` 로 무해 처리(URL 토큰으로 계속 동작).
-- i18n `tokenPrompt`(한/영). 검증: 브라우저에서 URL우선·저장값재사용·저장 동작, 콘솔 무오류.
-- 파일: `web/operator/index.html`. (H-2 의 sessionStorage 부분 반영; HTTPS/WSS 는 LAN 전용이라 보류)
-
-### 다음 세션 착수 예정 — 코드 품질 2단계: ws_server.py 모듈 분리 ★인계
-```
-- ws_server.py(1000줄+)를 분리. 순수 리팩터링(기능 변화 0), 92 테스트 항상 통과.
-- 분리안(계층 순서, 순환 import 주의):
-    hub.py         : Hub (독립)
-    app_state.py   : AppState·LangWorker·state 싱글턴 (LangWorker 가 hub.broadcast 호출 → hub import)
-    validation.py  : _is_hex_color / _sanitize_style / _sanitize_languages (거의 독립)
-    orchestration.py: _build_backend/switch_backend/set_broadcast/apply_languages/pipeline/
-                      _usage_heartbeat/_level_heartbeat/_is_too_quiet (state·hub 참조)
-    commands.py    : _cooldown_remaining/_handle_command/_set_script/_switch_device
-  ws_server.py 는 app·lifespan·HTTP 라우트·ws_endpoint 만 남긴다.
-- ★호환: 기존 테스트가 `from ws_server import Hub, _sanitize_languages, _is_too_quiet,
-  _public_init ...` 를 import 하므로, ws_server.py 에서 분리 대상들을 **re-export** 해야
-  테스트가 안 깨진다. (또는 테스트 import 경로 수정)
-- 착수 시 규칙 A대로 이 로그를 '진행 중'으로 옮기고, 단계마다 pytest -q 로 회귀 확인.
 ```
 
 ### 작성 예시 (복사해서 쓰세요)

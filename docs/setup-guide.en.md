@@ -65,7 +65,16 @@ start.bat  or  start.ps1   # Windows
 ```
 - Automatically **opens the operator screen** in your browser (`OPEN_BROWSER=0 ./start.sh` to disable).
 - Startup backend comes from `.env` `BACKEND=gemini|local` (switchable on screen).
-- Stop: `Ctrl+C`.
+- **If a server is already running**, it asks "Stop the existing server and start a new one?
+  [y/N]". Answer `y` and it cleans up first (it used to fail silently on a port conflict).
+
+**How to stop**
+```bash
+Ctrl+C        # in the terminal that started the server (preferred)
+./stop.sh     # if you closed the terminal and it is still in the background (cleans up orphans)
+```
+> ⚠️ **Closing the browser tab does not stop the server.** The server is a separate program.
+> Keep the terminal that started it open and end it with `Ctrl+C` — that keeps things clean.
 
 | Screen | URL | Use |
 |---|---|---|
@@ -96,6 +105,15 @@ Everything is controlled here during the service. Top-right **EN/한글** button
   If the device named in `.env` is not plugged in, the server **falls back to the default
   input** and shows a red notice instead of dying — plug the device in, hit
   **🔄 Refresh list**, pick it, and it recovers without a restart.
+
+  ⚠️ **"Sound is coming in but nothing is transcribed" (offline mode)** — the meter can be
+  green while no subtitles appear. Offline STT **throws away everything below a certain
+  level** (`STT_SILENCE_RMS`, default ≈ -36.5 dB) as silence. This actually happened to us:
+  computer-audio volume was too low and nothing was transcribed (raising it to 100% fixed it).
+  - In that range a **"sound is too quiet to transcribe"** warning appears.
+  - Fix 1: **raise the system/mixer volume** (most reliable).
+  - Fix 2: if you cannot raise it, amplify with the **input gain** slider (1–8×) under the meter.
+  - Online (Gemini) transcribes quiet audio on its own, so this warning is offline-only.
 - **6-4. Languages (1–3)** — up to 3 targets, each with a text color; screen splits into rows.
   **N languages = N× cost** (online).
 - **6-5. Sermon script (recommended)** — paste the script and Apply. Proper nouns are
@@ -117,8 +135,11 @@ Everything is controlled here during the service. Top-right **EN/한글** button
 
 ## 7. OBS / projector
 
-- **OBS**: Browser source → `http://localhost:8000/`. Set background green + a **Color Key**
-  filter to composite only the text.
+- **OBS**: Add source → **Browser** → put `http://localhost:8000/` in the URL field.
+  The **📋 Copy OBS URL** button in the operator screen's output controls copies that URL to
+  the **clipboard** (and also tells you the LAN IP address if OBS runs on another PC), so you
+  just paste it. Set width 1920 · height 1080, make the background green (green screen), and
+  add a **Color Key (chroma key)** filter to composite only the text over your video.
 - **Projector directly**: move the output window to the projector display, then click for
   fullscreen (removes address/title bar). Or **install the page as a PWA** for a title-bar-only window.
 
