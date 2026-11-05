@@ -740,6 +740,24 @@ volunteers found typing the address accurately awkward. Button added per the use
 - Verification: button and message rendering, sample message contents, clean console. The actual
   copy works on the real server (localhost).
 
+### 3.20 Root `CLAUDE.md` — automatic entry point for agents (2026-11-05, Agent C)
+The collaboration rules (this report) were in good shape, but **a new Agent had no way to find
+them on its own.** Claude Code reads `CLAUDE.md` at the repo root automatically, so that file
+is now the entry point.
+- Contents: one-line project summary / ★the five read-the-report-first rules (log before touching
+  code, recovery info, board, verification, file ownership) / run & stop (`./start.sh`, `./stop.sh`,
+  including the orphan-server and browser-tab misconceptions) / test command / the 7-module layout /
+  commit & push policy with the sensitive-file check command.
+- Calls out the **module reference pitfall**: `ws_server` only re-exports, so patches and direct
+  references must target the defining module (`import hub as hub_module`). This actually broke
+  tests during the module split.
+- Excludes anything already covered by the user's global `~/.claude/CLAUDE.md` (language, coding
+  style, security) — **repo-specific information only**, 108 lines.
+- Verified: all 16 referenced server modules and 13 docs/web paths exist; `response_modalities=["TEXT"]`
+  and `SILENCE_RMS` checked against the real code; the sensitive-file command run (exit 1 = none);
+  `git check-ignore` confirms the file is trackable. Two errors in the draft (`from server import hub`
+  — actually `import hub`; the VAD constant's location) were caught by actually running the imports.
+
 ---
 
 ## 4. Work Board
@@ -913,6 +931,7 @@ Recently modified files and **cautions**. Leave a note in section 6 before touch
 
 | Date | By | Change |
 |---|---|---|
+| 2026-11-05 | Claude (Agent C) | **Root `CLAUDE.md` added** (§3.20) — an entry point so a new Agent picks up the collaboration rules automatically. Covers the 5 rules, run/stop, tests, module layout, commit policy (sensitive-file check) and the module-reference pitfall. Two draft errors fixed by actually running the imports |
 | 2026-08-13 | Claude (Agent C) | **Documentation sweep + wrote up the transcription/translation split idea** (4.5) — handover (module split, env var reference, future work rewritten) · setup-guide (stop.sh, volume warning/gain, OBS URL copy) · analysis-report (diagnosis-snapshot banner) · collaboration report §2 / participants / handover notes brought current |
 | 2026-08-13 | Claude (Agent C) | **OBS URL copy button in the output controls** (§3.19) · **dashboard re-layout** (§3.18 follow-up: audio alone, mobile+script stacked, languages full width) |
 | 2026-07-27 | Claude (Agent C) | **Operator dashboard fits 1920x1080** (§3.18) — 2-column grid (`.full` removed) + tighter spacing. Zero overflow even in the worst case, single screen |
@@ -947,7 +966,7 @@ Recently modified files and **cautions**. Leave a note in section 6 before touch
 
 ### Currently in progress
 ```
-(no active work — the OBS URL copy button in the output controls is done. See §3.19)
+(no active work — root CLAUDE.md added. See §3.20)
 ```
 
 ### Template (copy this)
