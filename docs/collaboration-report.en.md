@@ -758,6 +758,13 @@ is now the entry point.
   `git check-ignore` confirms the file is trackable. Two errors in the draft (`from server import hub`
   — actually `import hub`; the VAD constant's location) were caught by actually running the imports.
 
+### 3.21 Cleanup of 56 ruff findings (2026-11-26, Agent C)
+The project has no ruff config, so **ruff 0.16 default rules** (broad: S, DTZ, UP, RUF...) apply. 56 findings under them.
+- **47 auto-fixed** (`ruff check --fix`): unused `noqa` (RUF100), import order, quoted annotations, `collections.abc`, `__all__` order.
+- **11 manual**: `__aenter__ -> Self` · 5 swallowed exceptions (config & 2 in ws_server → `log.debug`; local_backend → `contextlib.suppress`; orchestration runs every 0.2s so `noqa: S112` with reason to avoid log flooding) · `%` format → f-string · merged nested if · 3× `datetime.now()` kept as local time on purpose (`noqa: DTZ005` + reason; adding tz would change the jsonl format).
+- Verified: `ruff check server/` → All checks passed, `pytest` 106 passed, `py_compile` OK. No behavior change (besides added debug logs).
+- ⚠️ Next agent: no config file was added, so default rules may shift with ruff upgrades.
+
 ---
 
 ## 4. Work Board
@@ -966,7 +973,7 @@ Recently modified files and **cautions**. Leave a note in section 6 before touch
 
 ### Currently in progress
 ```
-(no active work — root CLAUDE.md added. See §3.20)
+(no active work — ruff cleanup done. See §3.21)
 ```
 
 ### Template (copy this)

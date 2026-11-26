@@ -684,6 +684,13 @@ Claude Code 는 저장소 루트의 `CLAUDE.md` 를 자동으로 읽으므로, �
   `git check-ignore` 로 추적 가능 확인. 초안의 오류 2건(`from server import hub` → 실제는
   `import hub`, VAD 상수 위치)을 실제 import 실행으로 잡아 수정.
 
+### 3.21 ruff 56건 정리 (2026-11-26, Agent C)
+프로젝트에 ruff 설정 파일이 없어 **ruff 0.16 기본 규칙**(S·DTZ·UP·RUF 등 광범위)이 적용된다. 이 기준으로 56건.
+- **자동 수정 47건**(`ruff check --fix`): 미사용 `noqa`(RUF100)·import 정렬·따옴표 어노테이션·`collections.abc`·`__all__` 정렬 등.
+- **수동 11건**: `__aenter__ -> Self` · 예외 삼킴 5곳(config·ws_server 2곳은 `log.debug`, local_backend 는 `contextlib.suppress`, orchestration 은 0.2초 주기라 로그 폭주 방지로 `noqa: S112` + 사유) · `%` 포맷→f-string · 중첩 if 병합 · `datetime.now()` 3곳은 **현지 시각이 의도**라 `noqa: DTZ005` + 사유(tz 를 붙이면 jsonl 포맷이 바뀜).
+- 검증: `ruff check server/` → All checks passed, `pytest` 106 passed, `py_compile` OK. 동작 변화 없음(로그 debug 추가 제외).
+- ⚠️ 다음 Agent: 설정 파일을 두지 않았으므로 ruff 버전이 바뀌면 기본 규칙이 달라질 수 있다.
+
 ---
 
 ## 4. 작업 보드 (Work Board)
@@ -878,7 +885,7 @@ Claude Code 는 저장소 루트의 `CLAUDE.md` 를 자동으로 읽으므로, �
 
 ### 현재 진행 중
 ```
-(진행 중 작업 없음 — 루트 CLAUDE.md 추가 완료. 3.20 참고)
+(진행 중 작업 없음 — ruff 정리 완료. 3.21 참고)
 ```
 
 ### 작성 예시 (복사해서 쓰세요)
