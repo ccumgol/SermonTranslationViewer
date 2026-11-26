@@ -15,10 +15,10 @@ import argparse
 import asyncio
 import logging
 import math
+from typing import Self
 
 import numpy as np
 import sounddevice as sd
-
 from config import (
     CHUNK_SAMPLES,
     INPUT_CHANNELS,
@@ -77,7 +77,7 @@ class AudioCapture:
         """입력 장치 문제 안내(없으면 None)."""
         return self._error
 
-    def _apply_gain(self, indata):  # noqa: ANN001, ANN201
+    def _apply_gain(self, indata):
         """입력 신호에 게인을 곱하고 int16 범위로 클리핑한다. 1.0 이면 그대로 반환."""
         if self._gain == 1.0:
             return indata
@@ -94,7 +94,7 @@ class AudioCapture:
     def gain(self) -> float:
         return self._gain
 
-    def _callback(self, indata, frames, time_info, status) -> None:  # noqa: ANN001
+    def _callback(self, indata, frames, time_info, status) -> None:
         if status:
             # 오버플로우/언더런 등은 무시하지 않고 표준에러로 알린다.
             log.warning("입력 상태 경고: %s", status)
@@ -127,7 +127,7 @@ class AudioCapture:
             except asyncio.QueueFull:
                 pass
 
-    def _track_level(self, indata) -> None:  # noqa: ANN001
+    def _track_level(self, indata) -> None:
         """이번 청크의 RMS 를 계산해 피크로 누적(오디오 콜백 스레드에서 실행)."""
         try:
             samples = np.asarray(indata, dtype=np.float32)
@@ -136,8 +136,7 @@ class AudioCapture:
             rms = float(np.sqrt(np.mean(np.square(samples)))) / INT16_FULL_SCALE
         except Exception:  # noqa: BLE001
             return  # 레벨 표시는 부가 기능 — 실패해도 오디오 흐름을 막지 않는다
-        if rms > self._peak_level:
-            self._peak_level = rms
+        self._peak_level = max(self._peak_level, rms)
 
     def pop_level(self) -> float:
         """마지막 호출 이후의 피크 레벨(0.0~1.0)을 반환하고 초기화한다.
@@ -172,7 +171,7 @@ class AudioCapture:
             self._stream.close()
             self._stream = None
 
-    async def __aenter__(self) -> "AudioCapture":
+    async def __aenter__(self) -> Self:
         """입력 스트림을 연다. **실패해도 예외를 올리지 않는다.**
 
         여기서 예외가 나가면 파이프라인 전체가 죽어 자막이 영영 나오지 않는다.
@@ -209,7 +208,7 @@ class AudioCapture:
         )
         return self
 
-    async def __aexit__(self, *exc) -> None:  # noqa: ANN002
+    async def __aexit__(self, *exc) -> None:
         self._close_stream()
 
     def set_device(self, device: str | int | None) -> None:
@@ -228,7 +227,7 @@ class AudioCapture:
             yield await self._queue.get()
 
 
-async def queue_chunks(queue: "asyncio.Queue[bytes]"):
+async def queue_chunks(queue: asyncio.Queue[bytes]):
     """asyncio 큐를 오디오 청크 비동기 제너레이터로 변환."""
     while True:
         yield await queue.get()
@@ -258,12 +257,12 @@ class AudioFanout:
                 except asyncio.QueueFull:
                     pass  # 느린 구독자는 해당 청크만 건너뛴다
 
-    def subscribe(self) -> "asyncio.Queue[bytes]":
+    def subscribe(self) -> asyncio.Queue[bytes]:
         queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=self._max_queue)
         self._subscribers.add(queue)
         return queue
 
-    def unsubscribe(self, queue: "asyncio.Queue[bytes]") -> None:
+    def unsubscribe(self, queue: asyncio.Queue[bytes]) -> None:
         self._subscribers.discard(queue)
 
     async def stop(self) -> None:
@@ -308,7 +307,7 @@ def monitor_level(device: str | int | None = None, seconds: float = 10.0) -> Non
     """입력 레벨(RMS)을 콘솔에 막대로 표시 — 믹서 연결 점검용."""
     print(f"{seconds}초간 입력 레벨 모니터링… (Ctrl+C 로 중단)")
 
-    def cb(indata, frames, time_info, status):  # noqa: ANN001
+    def cb(indata, frames, time_info, status):
         rms = float(np.sqrt(np.mean(np.square(indata.astype(np.float32)))))
         level = min(int(rms / 500), 50)
         print("\r[" + "#" * level + " " * (50 - level) + f"] {rms:7.0f}", end="")

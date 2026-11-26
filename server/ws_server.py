@@ -30,13 +30,12 @@ import socket
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
-
 from audio_input import (
     input_devices,
 )
 from config import Settings
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, Response
 from languages import LANGUAGES
 from logging_setup import setup_logging
 
@@ -44,7 +43,11 @@ log = logging.getLogger("server")
 
 # 설정 상수는 constants.py 로 분리(모듈 분리 2단계). 여기서 re-export 하여
 # 기존 `from ws_server import <상수>` 호출부·테스트가 그대로 동작하게 한다.
-from constants import (  # noqa: E402
+# 상태·워커는 app_state.py 로 분리(모듈 분리 2단계). re-export 로 호환.
+from app_state import AppState, LangWorker, state
+from constants import (
+    _COOLDOWN_COMMANDS,
+    _HEX_COLOR_RE,
     BACKEND_COOLDOWN_SEC,
     COMMAND_COOLDOWN_SEC,
     COST_PER_MIN,
@@ -64,30 +67,14 @@ from constants import (  # noqa: E402
     SCRIPT_PATH,
     WEB_DIR,
     WS_MAX_MESSAGE_BYTES,
-    _COOLDOWN_COMMANDS,
-    _HEX_COLOR_RE,
 )
-
 
 # Hub 는 hub.py 로 분리(모듈 분리 2단계). re-export 로 기존 import 호환.
-from hub import Hub, hub  # noqa: E402
-
-
-# 상태·워커는 app_state.py 로 분리(모듈 분리 2단계). re-export 로 호환.
-from app_state import AppState, LangWorker, state  # noqa: E402
-
-
-# 입력 검증 순수 함수는 validation.py 로 분리(모듈 분리 2단계). re-export 로 호환.
-from validation import (  # noqa: E402
-    _is_hex_color,
-    _sanitize_languages,
-    _sanitize_style,
-)
-
+from hub import Hub, hub
 
 # 백엔드 전환·파이프라인·하트비트는 orchestration.py 로 분리(모듈 분리 2단계).
 # re-export 로 lifespan·명령·테스트가 기존 이름 그대로 쓰게 한다.
-from orchestration import (  # noqa: E402
+from orchestration import (
     _build_backend,
     _is_too_quiet,
     _level_heartbeat,
@@ -98,6 +85,13 @@ from orchestration import (  # noqa: E402
     pipeline,
     set_broadcast,
     switch_backend,
+)
+
+# 입력 검증 순수 함수는 validation.py 로 분리(모듈 분리 2단계). re-export 로 호환.
+from validation import (
+    _is_hex_color,
+    _sanitize_languages,
+    _sanitize_style,
 )
 
 
@@ -149,7 +143,7 @@ app = FastAPI(lifespan=lifespan)
 
 
 @app.middleware("http")
-async def _security_headers(request, call_next):  # noqa: ANN001, ANN201
+async def _security_headers(request, call_next):
     """기본 보안 헤더(L-1).
 
     - X-Frame-Options: 다른 사이트가 이 화면을 iframe 으로 감싸 오조작을 유도하는 것을 막음
@@ -227,8 +221,8 @@ def _lan_ips() -> tuple[str, list[str]]:
     try:
         s.connect(("8.8.8.8", 80))  # 패킷 전송 없이 기본 경로의 로컬 IP 만 확인
         primary = s.getsockname()[0]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception:
+        log.debug("기본 경로 IP 검출 실패 — 127.0.0.1 사용", exc_info=True)
     finally:
         s.close()
     candidates = {primary}
@@ -237,8 +231,8 @@ def _lan_ips() -> tuple[str, list[str]]:
             ip = info[4][0]
             if not ip.startswith("127."):
                 candidates.add(ip)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception:
+        log.debug("호스트명 IP 조회 실패", exc_info=True)
     ordered = [primary] + [c for c in sorted(candidates) if c != primary]
     return primary, ordered
 
@@ -294,7 +288,7 @@ async def health() -> dict:
 
 
 # 명령 처리는 commands.py 로 분리(모듈 분리 2단계). ws_endpoint 가 _handle_command 를 쓴다.
-from commands import _handle_command  # noqa: E402
+from commands import _handle_command
 
 
 def _public_init() -> dict:
@@ -432,16 +426,40 @@ async def ws_endpoint(ws: WebSocket) -> None:
 # re-export: 다른 모듈·테스트가 `from ws_server import <이름>` 으로 쓰는 공개 심볼.
 # 모듈 분리 후에도 기존 호출부·테스트가 그대로 동작하도록 유지한다(F401 방지).
 __all__ = [
+    "BACKEND_COOLDOWN_SEC",
+    "COMMAND_COOLDOWN_SEC",
+    "COST_PER_MIN",
+    "DEFAULT_STYLE",
+    "IDLE_STOP_MIN",
+    "IDLE_WARN_MIN",
+    "LABELS",
+    "LEVEL_PUSH_SEC",
+    "MAX_SCRIPT_CHARS",
+    "MAX_WS_CLIENTS",
+    "SCRIPT_PATH",
+    "WS_MAX_MESSAGE_BYTES",
+    "_COOLDOWN_COMMANDS",
+    "_HEX_COLOR_RE",
+    "AppState",
+    "Hub",
+    "LangWorker",
+    "_build_backend",
+    "_handle_command",
+    "_is_hex_color",
+    "_is_too_quiet",
+    "_level_heartbeat",
+    "_log_pipeline_failure",
+    "_sanitize_languages",
+    "_sanitize_style",
+    "_should_auto_stop",
+    "_usage_heartbeat",
     "app",
-    "Hub", "hub", "AppState", "LangWorker", "state",
-    "_is_hex_color", "_sanitize_languages", "_sanitize_style",
-    "_build_backend", "switch_backend", "set_broadcast", "apply_languages",
-    "pipeline", "_usage_heartbeat", "_level_heartbeat", "_is_too_quiet",
-    "_should_auto_stop", "_log_pipeline_failure", "_handle_command",
-    "BACKEND_COOLDOWN_SEC", "COMMAND_COOLDOWN_SEC", "COST_PER_MIN",
-    "DEFAULT_STYLE", "IDLE_STOP_MIN", "IDLE_WARN_MIN", "LABELS",
-    "LEVEL_PUSH_SEC", "MAX_SCRIPT_CHARS", "MAX_WS_CLIENTS", "SCRIPT_PATH",
-    "WS_MAX_MESSAGE_BYTES", "_COOLDOWN_COMMANDS", "_HEX_COLOR_RE",
+    "apply_languages",
+    "hub",
+    "pipeline",
+    "set_broadcast",
+    "state",
+    "switch_backend",
 ]
 
 

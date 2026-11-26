@@ -46,9 +46,9 @@ class RollingTranscript:
     def add_delta(self, delta: str, is_final: bool) -> SubtitleState:
         now = self._now()
         # 직전 조각 이후 충분히 멈췄으면 새 줄에서 이어간다.
-        if self.text and self._last_at and (now - self._last_at) >= PAUSE_NEWLINE_SEC:
-            if not self.text.endswith("\n"):
-                self.text = self.text.rstrip() + "\n"
+        paused = self.text and self._last_at and (now - self._last_at) >= PAUSE_NEWLINE_SEC
+        if paused and not self.text.endswith("\n"):
+            self.text = self.text.rstrip() + "\n"
         self._last_at = now
         self.text = self._trim(self.text + delta)
         return SubtitleState(text=self.text, is_final=is_final)

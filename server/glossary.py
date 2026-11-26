@@ -31,7 +31,7 @@ class Glossary:
     terms: list[tuple[str, str]] = field(default_factory=list)        # (한국어, 표기힌트)
 
     @staticmethod
-    def load(path: str | os.PathLike | None = None) -> "Glossary":
+    def load(path: str | os.PathLike | None = None) -> Glossary:
         p = Path(path) if path else DEFAULT_GLOSSARY_PATH
         g = Glossary()
         if not p.exists():

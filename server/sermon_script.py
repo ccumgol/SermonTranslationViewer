@@ -66,7 +66,7 @@ class ScriptCorrector:
         예) "아브라함과" → {"아브라함과", "아브라함"} 둘 다 용어로.
         3음절 미만 어간은 오검출 위험이 커 제외한다. 추출 수 반환.
         """
-        words = re.findall(r"[가-힣]{%d,}" % MIN_TERM_LEN, text or "")
+        words = re.findall(rf"[가-힣]{{{MIN_TERM_LEN},}}", text or "")
         terms: set[str] = set()
         for w in words:
             terms.add(w)

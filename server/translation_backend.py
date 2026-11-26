@@ -11,7 +11,8 @@ target_language / stop().
 
 from __future__ import annotations
 
-from typing import AsyncIterator, Callable, Protocol, runtime_checkable
+from collections.abc import AsyncIterator, Callable
+from typing import Protocol, runtime_checkable
 
 from config import Settings
 from live_session import LiveTranslateSession, TranscriptEvent
@@ -77,4 +78,4 @@ class GeminiBackend:
 
     async def aclose(self) -> None:
         """정리할 자원 없음 (각 세션은 워커가 stop)."""
-        return None
+        return

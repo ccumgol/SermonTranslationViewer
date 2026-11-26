@@ -212,7 +212,7 @@ async def _level_heartbeat() -> None:
             continue  # 볼 사람이 없으면 계산도 전송도 하지 않는다
         try:
             rms = state.capture.pop_level()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S112 — 0.2초 주기라 로그를 남기면 폭주하므로 의도적으로 건너뜀
             continue
         dbfs = rms_to_dbfs(rms)
         silent = dbfs <= SILENCE_DBFS

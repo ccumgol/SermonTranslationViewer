@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import json
 
-from fastapi import WebSocket
-
 from constants import MAX_WS_CLIENTS
+from fastapi import WebSocket
 
 
 class Hub:

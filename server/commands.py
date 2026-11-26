@@ -14,11 +14,11 @@ import time
 from app_state import state
 from audio_input import input_devices
 from constants import (
+    _COOLDOWN_COMMANDS,
     BACKEND_COOLDOWN_SEC,
     COMMAND_COOLDOWN_SEC,
     MAX_SCRIPT_CHARS,
     SCRIPT_PATH,
-    _COOLDOWN_COMMANDS,
 )
 from hub import hub
 from orchestration import apply_languages, set_broadcast, switch_backend
@@ -101,7 +101,7 @@ async def _handle_command(cmd: dict) -> None:
         await _set_gain(cmd.get("gain"))
 
 
-async def _set_gain(value) -> None:  # noqa: ANN001
+async def _set_gain(value) -> None:
     """입력 게인(소프트웨어 증폭)을 설정하고 결과를 브로드캐스트.
 
     슬라이더 드래그로 자주 오므로 쿨다운 대상이 아니다(무해).
@@ -143,7 +143,7 @@ async def _set_script(text: str) -> None:
     )
 
 
-async def _switch_device(device) -> None:  # noqa: ANN001
+async def _switch_device(device) -> None:
     """오디오 입력 장치를 교체하고 결과를 브로드캐스트."""
     if state.capture is None:
         return

@@ -14,13 +14,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import numpy as np
-
 from audio_input import AudioFanout
 from live_session import TranscriptEvent
 
@@ -59,9 +59,9 @@ MAX_JOIN_SEGMENTS = int(os.getenv("STT_MAX_JOIN_SEGMENTS", "2"))
 _SENTENCE_ENDINGS = ".。!?！？…"
 
 # 번역 프롬프트에 쓸 언어 이름은 languages.py 단일 출처 사용
-from glossary import Glossary  # noqa: E402
-from languages import LANGUAGE_NAMES  # noqa: E402
-from sermon_script import ScriptCorrector  # noqa: E402
+from glossary import Glossary
+from languages import LANGUAGE_NAMES
+from sermon_script import ScriptCorrector
 
 
 class KoreanSTT:
@@ -77,7 +77,7 @@ class KoreanSTT:
         fanout: AudioFanout,
         loop: asyncio.AbstractEventLoop,
         glossary: Glossary | None = None,
-        script: "ScriptCorrector | None" = None,
+        script: ScriptCorrector | None = None,
     ) -> None:
         self._fanout = fanout
         self._loop = loop
@@ -300,7 +300,7 @@ class LocalSession:
             if translated and self._on_event is not None:
                 self._on_event(TranscriptEvent("target", translated + " ", True))
 
-    async def run(self, audio_source, on_event) -> None:  # noqa: ANN001
+    async def run(self, audio_source, on_event) -> None:
         self._on_event = on_event
         self._running = True
         self._stt.start()
@@ -350,8 +350,6 @@ class LocalBackend:
         """서버 종료 시 정리 — STT 태스크/스레드풀, 예열 태스크 정돈."""
         if self._warmup_task is not None:
             self._warmup_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._warmup_task
-            except (asyncio.CancelledError, Exception):  # noqa: BLE001
-                pass
         await self._stt.stop()

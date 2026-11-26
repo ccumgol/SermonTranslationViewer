@@ -66,7 +66,7 @@ class Settings:
     token_reused: bool = False
 
     @staticmethod
-    def load() -> "Settings":
+    def load() -> Settings:
         # 로컬 백엔드는 API 키가 없어도 동작해야 하므로 키는 선택적으로 읽는다.
         backend = os.getenv("BACKEND", "gemini").strip().lower()
         api_key = os.getenv("GEMINI_API_KEY", "")
@@ -120,8 +120,8 @@ def _load_or_create_token() -> tuple[str, bool]:
             saved = _TOKEN_FILE.read_text(encoding="utf-8").strip()
             if len(saved) >= 16:
                 return saved, True
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception:
+        log.debug("토큰 파일을 읽지 못해 새로 생성합니다", exc_info=True)
     token = secrets.token_urlsafe(18)
     try:
         _TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)

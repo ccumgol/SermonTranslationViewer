@@ -20,13 +20,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
-from typing import AsyncIterator, Callable
-
-from google import genai
-from google.genai import types
 
 from config import Settings
+from google import genai
+from google.genai import types
 
 log = logging.getLogger("live")
 
@@ -205,5 +204,5 @@ class LiveTranslateSession:
         self._running = False
 
 
-def _final(content) -> bool:  # noqa: ANN001
+def _final(content) -> bool:
     return bool(getattr(content, "turn_complete", False))

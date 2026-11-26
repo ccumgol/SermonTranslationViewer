@@ -27,12 +27,12 @@ class TranscriptLogger:
         self._path = path
 
     @staticmethod
-    def maybe_create() -> "TranscriptLogger | None":
+    def maybe_create() -> TranscriptLogger | None:
         """기본 활성화. LOG_TRANSCRIPTS=0/false/no 로 끌 수 있다."""
         if os.getenv("LOG_TRANSCRIPTS", "1").strip().lower() in ("0", "false", "no"):
             return None
         LOG_DIR.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")  # noqa: DTZ005 — 현지 시각이 의도
         return TranscriptLogger(LOG_DIR / f"sermon-{stamp}.jsonl")
 
     @property
@@ -45,14 +45,14 @@ class TranscriptLogger:
         if not text:
             return
         line = json.dumps(
-            {"t": datetime.now().isoformat(timespec="seconds"), "lang": lang, "text": text},
+            {"t": datetime.now().isoformat(timespec="seconds"), "lang": lang, "text": text},  # noqa: DTZ005 — 현지 시각이 의도
             ensure_ascii=False,
         )
         try:
             with self._path.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
             # 사람이 바로 읽을 수 있는 형식도 함께 남긴다(전사 점검이 주목적).
-            stamp = datetime.now().strftime("%H:%M:%S")
+            stamp = datetime.now().strftime("%H:%M:%S")  # noqa: DTZ005 — 현지 시각이 의도
             label = "한국어" if lang == "ko" else lang
             with self.text_path.open("a", encoding="utf-8") as f:
                 f.write(f"[{stamp}] ({label}) {text}\n")

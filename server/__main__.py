@@ -9,11 +9,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import uvicorn  # noqa: E402
-
-from config import Settings  # noqa: E402
-from logging_setup import setup_logging  # noqa: E402
-from ws_server import WS_MAX_MESSAGE_BYTES  # noqa: E402
+import uvicorn
+from config import Settings
+from logging_setup import setup_logging
+from ws_server import WS_MAX_MESSAGE_BYTES
 
 if __name__ == "__main__":
     setup_logging()

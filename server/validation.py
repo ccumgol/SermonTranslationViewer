@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from constants import DEFAULT_COLORS, MAX_LANGUAGES, _HEX_COLOR_RE
+from constants import _HEX_COLOR_RE, DEFAULT_COLORS, MAX_LANGUAGES
 from languages import VALID_CODES
 
 
