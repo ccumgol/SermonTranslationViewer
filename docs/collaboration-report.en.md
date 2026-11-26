@@ -765,6 +765,14 @@ The project has no ruff config, so **ruff 0.16 default rules** (broad: S, DTZ, U
 - Verified: `ruff check server/` → All checks passed, `pytest` 106 passed, `py_compile` OK. No behavior change (besides added debug logs).
 - ⚠️ Next agent: no config file was added, so default rules may shift with ruff upgrades.
 
+### 3.22 Offline translation hallucination guard (2026-11-26, Agent C)
+Idea #1 from the GoGospelNow analysis. Small models (TranslateGemma) sometimes echo the prompt, loop on a phrase, or return the source untranslated; such output could reach the display (no prior check).
+- New `server/translation_guard.py` — pure `check_translation(source, output, target)`. Reasons: `empty`, `prompt_echo`, `repetition` (same word ×5 / phrase ×4 in a row), `too_long` (>8× input, 40-char floor), `untranslated` (identical to source or >50% Hangul; skipped when target is ko).
+- `local_backend.translate()` — on rejection **retries once at temperature 0.2→0.6**, and if it still fails returns an empty string (**discard**: blank beats a wrong caption). Reason and a snippet go to `log.warning`. The online (Gemini) backend is speech→translation in one model, so there is no text step to guard — an asymmetry by nature.
+- Design: Hangul gloss ("Lord (주님)") is allowed; short inputs ("아멘") protected by the length floor; legit repeats like "Hallelujah ×3" pass (<5 in a row).
+- Verified: TDD (tests first → saw them fail → implement). `tests/test_translation_guard.py` 18 tests (15 judgement + 3 translate integration). Real Ollama `translategemma:12b`, 10 en/ja sentences → **0 false positives, 0 warnings**. Full suite **124 passed**, ruff clean.
+- Limits: thresholds (8×, 50%, ×5) are conservative guesses. If `번역 출력 거부` logs are frequent or valid sentences get rejected, tune the module constants.
+
 ---
 
 ## 4. Work Board
@@ -973,7 +981,7 @@ Recently modified files and **cautions**. Leave a note in section 6 before touch
 
 ### Currently in progress
 ```
-(no active work — ruff cleanup done. See §3.21)
+(no active work — translation hallucination guard done. See §3.22)
 ```
 
 ### Template (copy this)

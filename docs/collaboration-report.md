@@ -691,6 +691,14 @@ Claude Code 는 저장소 루트의 `CLAUDE.md` 를 자동으로 읽으므로, �
 - 검증: `ruff check server/` → All checks passed, `pytest` 106 passed, `py_compile` OK. 동작 변화 없음(로그 debug 추가 제외).
 - ⚠️ 다음 Agent: 설정 파일을 두지 않았으므로 ruff 버전이 바뀌면 기본 규칙이 달라질 수 있다.
 
+### 3.22 오프라인 번역 환각 방지 (2026-11-26, Agent C)
+GoGospelNow 분석에서 얻은 아이디어 1번. 소형 모델(TranslateGemma)이 지시문을 되풀이하거나 같은 구절을 반복하거나 원문을 그대로 내면 그 출력이 송출 화면에 나갈 수 있었다(기존 검사 없음).
+- 신규 `server/translation_guard.py` — 순수 함수 `check_translation(source, output, target)`. 사유: `empty`·`prompt_echo`(프롬프트 지시문 조각)·`repetition`(같은 단어 5연속/구절 4연속)·`too_long`(입력 8배·하한 40자 초과)·`untranslated`(원문 동일/한글 비율 50% 초과, 목표가 ko 면 생략).
+- `local_backend.translate()` — 거부되면 **온도를 0.2→0.6 으로 올려 1회 재시도**, 끝내 실패하면 빈 문자열로 **폐기**(이상한 자막보다 공백이 낫다). 거부 사유·원문 일부는 `log.warning`. 온라인(Gemini) 백엔드는 음성→번역 단일 모델이라 해당 없음 — 비대칭이지만 텍스트 번역 단계가 없어서다.
+- 설계 판단: 한글 병기("Lord (주님)")는 허용, 짧은 입력("아멘")은 길이 하한으로 보호, "할렐루야×3" 같은 정상 반복은 5연속 미만이라 통과.
+- 검증: TDD(테스트 먼저 → 실패 확인 → 구현). `tests/test_translation_guard.py` 18개(판정 15 + translate 통합 3: 재시도 성공/두 번 실패 폐기/정상 무재시도). 실제 Ollama `translategemma:12b` 로 en·ja 10건 → **오탐 0, 경고 로그 0**. 전체 **124 passed**, ruff 통과.
+- 한계: 임계값(8배·50%·5연속)은 보수적 추정이다. 운영 로그에 `번역 출력 거부` 가 잦거나 정상 문장이 걸리면 상수(모듈 상단)를 조정할 것.
+
 ---
 
 ## 4. 작업 보드 (Work Board)
@@ -738,6 +746,7 @@ Claude Code 는 저장소 루트의 `CLAUDE.md` 를 자동으로 읽으므로, �
 | `ws_server.py` 모듈 분리(1020줄+→7모듈) | 🟢 완료 | Agent C (2026-07-27) · constants/hub/validation/app_state/orchestration/commands, ws_server 460줄, 106 passed |
 | `print` → `logging` 전환 | 🟢 완료 | Agent C (2026-07-26) · logging_setup + 34개 전환, LOG_LEVEL env, 92 passed |
 | preview SDK 필드 방어적 처리 | 🔴 미착수 | 세션 재개 회귀 위험 |
+| 오프라인 번역 환각 방지(translation_guard) | 🟢 완료 | Agent C (2026-11-26) · 재시도 1회 후 폐기, 124 passed |
 
 ### 4.4 기능 개선 (handover 9장)
 | 항목 | 상태 | 비고 |
@@ -885,7 +894,7 @@ Claude Code 는 저장소 루트의 `CLAUDE.md` 를 자동으로 읽으므로, �
 
 ### 현재 진행 중
 ```
-(진행 중 작업 없음 — ruff 정리 완료. 3.21 참고)
+(진행 중 작업 없음 — 번역 환각 방지 완료. 3.22 참고)
 ```
 
 ### 작성 예시 (복사해서 쓰세요)
