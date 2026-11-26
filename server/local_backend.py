@@ -62,6 +62,7 @@ _SENTENCE_ENDINGS = ".。!?！？…"
 from glossary import Glossary
 from languages import LANGUAGE_NAMES
 from sermon_script import ScriptCorrector
+from translation_guard import check_translation
 
 
 class KoreanSTT:
@@ -210,6 +211,10 @@ class KoreanSTT:
             self._fanout.unsubscribe(queue)
 
 
+# 1차는 안정적으로, 환각이 나면 온도를 올려 한 번 더 시도한다.
+_MT_TEMPERATURES = (0.2, 0.6)
+
+
 async def translate(
     text: str,
     target_code: str,
@@ -230,17 +235,26 @@ async def translate(
         lines.append(f"(Previous sentence for context, do NOT translate: {prev_korean})")
     lines.append("Output only the translation, no explanations.")
     prompt = "\n".join(lines) + f"\n\n{text}"
-    payload = {
-        "model": MT_MODEL,
-        "prompt": prompt,
-        "stream": False,
-        "keep_alive": "30m",
-        "options": {"temperature": 0.2},
-    }
     async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(OLLAMA_URL, json=payload)
-        resp.raise_for_status()
-        return resp.json().get("response", "").strip()
+        for attempt, temperature in enumerate(_MT_TEMPERATURES, start=1):
+            payload = {
+                "model": MT_MODEL,
+                "prompt": prompt,
+                "stream": False,
+                "keep_alive": "30m",
+                "options": {"temperature": temperature},
+            }
+            resp = await client.post(OLLAMA_URL, json=payload)
+            resp.raise_for_status()
+            output = resp.json().get("response", "").strip()
+            reason = check_translation(text, output, target_code)
+            if reason is None:
+                return output
+            log.warning(
+                "번역 출력 거부(%s, %d/%d회차): %s",
+                reason, attempt, len(_MT_TEMPERATURES), output[:80],
+            )
+    return ""  # 끝내 실패하면 이상한 자막을 내보내느니 비워 둔다
 
 
 class LocalSession:
