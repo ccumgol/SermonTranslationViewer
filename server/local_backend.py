@@ -31,7 +31,7 @@ OLLAMA_URL = "http://localhost:11434/api/generate"
 
 # 모델은 환경변수로 교체 가능 (정확도↔속도)
 #   STT: Qwen/Qwen3-ASR-0.6B (빠름) / Qwen/Qwen3-ASR-1.7B (정확)
-#   MT : translategemma:4b (빠름·기본) / translategemma:12b (정확)
+#   MT : translategemma:4b (빠름·기본) / translategemma:12b (정확) / gemma4:26b (품질 최상, ~17GB)
 #        4b 가 12b 보다 약 2배 빠르고 설교 자막 품질도 충분 → 기본값을 4b 로.
 STT_MODEL = os.getenv("STT_MODEL", "Qwen/Qwen3-ASR-0.6B")
 MT_MODEL = os.getenv("MT_MODEL", "translategemma:4b")
@@ -242,6 +242,7 @@ async def translate(
                 "prompt": prompt,
                 "stream": False,
                 "keep_alive": "30m",
+                "think": False,  # gemma4·qwen3 의 생각 모드는 문장당 8~18초 — 실시간에 부적합
                 "options": {"temperature": temperature},
             }
             resp = await client.post(OLLAMA_URL, json=payload)

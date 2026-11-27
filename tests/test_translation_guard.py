@@ -138,3 +138,16 @@ def test_정상_출력은_재시도하지_않는다(monkeypatch):
     sent = _patch_ollama(monkeypatch, ["Glory to the Lord."])
     assert asyncio.run(translate(SRC, "en")) == "Glory to the Lord."
     assert len(sent) == 1
+
+
+def test_번역_요청은_생각_모드를_끈다(monkeypatch):
+    """gemma4·qwen3 계열은 기본이 생각(thinking) 모드라 문장당 8~18초가 걸린다.
+
+    실시간 자막에는 치명적이므로 모든 번역 요청에 think=False 를 보낸다.
+    (translategemma 는 이 옵션을 받아도 문제없음 — 실측)
+    """
+    from local_backend import translate
+
+    sent = _patch_ollama(monkeypatch, ["Glory to the Lord."])
+    asyncio.run(translate(SRC, "en"))
+    assert sent[0]["think"] is False

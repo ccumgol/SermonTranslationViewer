@@ -43,7 +43,7 @@ FastAPI + WebSocket, 온라인(Gemini Live) / 오프라인(Qwen3-ASR + Translate
 GEMINI_API_KEY=test .venv/bin/python -m pytest tests/ -q
 ```
 
-현재 **124개 통과**. 코드를 바꿨으면 커밋 전에 반드시 전부 통과시킵니다.
+현재 **125개 통과**. 코드를 바꿨으면 커밋 전에 반드시 전부 통과시킵니다.
 
 ---
 
