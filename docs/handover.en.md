@@ -236,7 +236,7 @@ separate error layers (auth/permission/billing/data); verify post-cutoff specs a
 | `MAX_SCRIPT_CHARS` / `MAX_WS_CLIENTS` / `WS_MAX_MESSAGE_BYTES` | 100000 / 100 / 512KB | Abuse-prevention caps |
 | `MAX_QR_TEXT_CHARS` | 512 | Text length cap for `/qr.svg` |
 | `LEVEL_PUSH_SEC` | 0.2 | Input level-meter push interval |
-| `MT_MODEL` | translategemma:4b | Offline MT model |
+| `MT_MODEL` | translategemma:4b | Offline MT model (best quality: gemma4:26b, see report §3.23) |
 | `STT_MODEL` | Qwen/Qwen3-ASR-0.6B | Offline STT model |
 | `STT_MIN_SILENCE_SEC` | 0.9 | Utterance-ending pause (higher = sentence-level, more latency) |
 | `STT_MAX_SEGMENT_SEC` | 8 | Force-cut cap |

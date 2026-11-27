@@ -163,7 +163,7 @@ Pipeline: **Qwen3-ASR** (Korean STT, cuts utterances by silence) + **TranslateGe
 Tuning (`.env`, optional):
 | Var | Meaning |
 |---|---|
-| `MT_MODEL` | `translategemma:4b` (fast, default) / `12b` (accurate, slower) |
+| `MT_MODEL` | `translategemma:4b` (fast, default) / `12b` (accurate) / `gemma4:26b` (best quality, ~17GB — `ollama pull gemma4:26b`) |
 | `STT_MODEL` | `Qwen/Qwen3-ASR-0.6B` (fast, recommended) / `1.7B` |
 | `STT_MIN_SILENCE_SEC` | Pause that ends an utterance (default 0.9). Raise (1.2–1.5) to reduce mid-sentence periods |
 | `STT_MAX_SEGMENT_SEC` | Force-cut for run-on speech (default 8s) |

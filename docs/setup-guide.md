@@ -237,7 +237,7 @@ BACKEND=local ./start.sh
 튜닝(`.env`, 선택):
 | 변수 | 설명 |
 |---|---|
-| `MT_MODEL` | `translategemma:4b`(빠름·기본) / `translategemma:12b`(정확·느림) |
+| `MT_MODEL` | `translategemma:4b`(빠름·기본) / `translategemma:12b`(정확) / `gemma4:26b`(품질 최상, ~17GB — `ollama pull gemma4:26b`) |
 | `STT_MODEL` | `Qwen/Qwen3-ASR-0.6B`(빠름·권장) / `1.7B` |
 | `STT_MIN_SILENCE_SEC` | 발화를 끊는 침묵 길이(기본 0.9). **높이면 문장 중간 마침표↓·지연↑**(1.2~1.5) |
 | `STT_MAX_SEGMENT_SEC` | 쉼 없이 길 때 강제 분할(기본 8초). 낮추면 더 빨리 전사 |

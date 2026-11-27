@@ -773,6 +773,16 @@ Idea #1 from the GoGospelNow analysis. Small models (TranslateGemma) sometimes e
 - Verified: TDD (tests first → saw them fail → implement). `tests/test_translation_guard.py` 18 tests (15 judgement + 3 translate integration). Real Ollama `translategemma:12b`, 10 en/ja sentences → **0 false positives, 0 warnings**. Full suite **124 passed**, ruff clean.
 - Limits: thresholds (8×, 50%, ×5) are conservative guesses. If `번역 출력 거부` logs are frequent or valid sentences get rejected, tune the module constants.
 
+### 3.23 Translation model comparison and gemma4:26b adoption (2026-11-27, Agent C)
+Follow-up to the GoGospelNow analysis. Seven models installed in Ollama (translategemma:12b · gemma4 e4b/12b/26b · qwen3.5:9b · qwen3.6:35b-a3b · qwen3.8:27b-mlx) were compared on 17 sermon sentences (names, theology terms, verse refs, spoken style) for en·ja. No reference translations — a **small-sample, subjective** judgment by the agent.
+- **Speed**: all 0.2–0.6 s per sentence, 0 guard rejections → latency does not discriminate; quality decides.
+- **Quality ranking**: ① gemma4:26b (natural en/ja, consistent polite register) ② qwen3.6:35b-a3b (name errors, adds "キリスト") ③ translategemma:12b (added content not in source for the justification sentence) = gemma4:e4b (mistranslated "rise together" as waking up) ⑤ gemma4:12b (denied→"はねのけた") ⑥ qwen3.5:9b (成化 typo, invented 聖霊) ⑦ qwen3.8:27b-mlx (である-style mixing, "裏切った").
+- **Proper nouns**: no model rendered "므비보셋" correctly in Japanese → solve with the **glossary**, not by swapping models.
+- **Applied**: ① `"think": False` in the `translate()` payload — gemma4/qwen3 default to thinking, costing **8.3–18 s per sentence** (measured) vs 0.24 s when off; translategemma accepts the flag too (measured). 1 test added. ② `MT_MODEL=gemma4:26b` in this machine's `.env` (gitignored). ③ Listed as an option in `.env.example` and setup-guide.
+- **Code default stays `translategemma:4b`**: setup-guide tells users to pull 4b, so fresh installs match. (This machine simply lacks 4b; my earlier remark that the default was "broken" was wrong — corrected.) gemma4:26b needs ~17 GB, not advised on low-RAM PCs.
+- **Verified**: `MT_MODEL=gemma4:26b` loads via the real `ws_server` import path, 3 en/ja sentences at **0.23–0.25 s**, full suite **125 passed**, ruff clean.
+- **Unverified (follow-up)**: latency/memory with Qwen3-ASR loaded and 3 languages translating at once; quality for languages beyond en·ja (es, zh...). A rehearsal before service is recommended.
+
 ---
 
 ## 4. Work Board
@@ -981,7 +991,7 @@ Recently modified files and **cautions**. Leave a note in section 6 before touch
 
 ### Currently in progress
 ```
-(no active work — translation hallucination guard done. See §3.22)
+(no active work — translation model applied. See §3.23)
 ```
 
 ### Template (copy this)

@@ -230,7 +230,7 @@
 | `MAX_SCRIPT_CHARS` / `MAX_WS_CLIENTS` / `WS_MAX_MESSAGE_BYTES` | 100000 / 100 / 512KB | 남용 방지 상한 |
 | `MAX_QR_TEXT_CHARS` | 512 | `/qr.svg` 텍스트 길이 상한 |
 | `LEVEL_PUSH_SEC` | 0.2 | 입력 레벨 게이지 전송 주기 |
-| `MT_MODEL` | translategemma:4b | 오프라인 번역 모델 |
+| `MT_MODEL` | translategemma:4b | 오프라인 번역 모델 (품질 최상: gemma4:26b, 협력보고서 3.23) |
 | `STT_MODEL` | Qwen/Qwen3-ASR-0.6B | 오프라인 STT 모델 |
 | `STT_MIN_SILENCE_SEC` | 0.9 | 발화 끊는 침묵(↑면 문장 단위·지연↑) |
 | `STT_MAX_SEGMENT_SEC` | 8 | 강제 분할 상한 |
