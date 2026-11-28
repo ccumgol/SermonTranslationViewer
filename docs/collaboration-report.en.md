@@ -785,6 +785,44 @@ Follow-up to the GoGospelNow analysis. Seven models installed in Ollama (transla
 
 ---
 
+### 3.24 Comprehensive work report written (2026-11-27, Agent B)
+
+User request: "Pull all the work so far into a report. Document how features are implemented and
+how to use them in enough detail that **the documentation alone explains the project**." The
+filename was specified (`docs/work-report_20261127.md`).
+
+**Problem**: the information already existed but was **spread across three documents** — handover
+(design intent), setup-guide (operations), collaboration report 3.1–3.23 (history). A newcomer had
+to cross-read all three to form a whole picture. So this is a **synthesis, not a duplicate**;
+the existing documents stay as they are.
+
+**Structure** (9 chapters + appendix; 786 lines KO / 810 EN)
+1 What was built (background, four goals, philosophy) · 2 Overall structure (data flow, three
+structural decisions) · 3 **How each feature is implemented** (12 sections: audio, online,
+offline, switching, subtitle engine, accuracy, multilingual, WS protocol, screens, security,
+observability, operational automation) · 4 **How to use it** (install → pre-service checklist →
+troubleshooting → cost) · 5 Configuration reference · 6 Tests · 7 Timeline and turning points ·
+8 Limits and remaining work · 9 Code map · Appendix: what people get wrong.
+
+**Writing stance**: favour **why** over what. Examples: why the level meter uses peak rather than
+average, why script correction caps edit distance at 1, why the device fallback applies only at
+startup, why the online backend has no hallucination guard (asymmetric but deliberate). The
+project's hidden second axis — **removing "looks fine but doesn't work"** (observability) — is
+carried consistently through §1, §3.11 and §7.
+
+**Verification** (not claims alone)
+- **125 passed** confirmed by running the suite (matches the figure in the document)
+- Code map line counts for **all 20 files checked against actual `wc -l`** — all match
+- All 7 relative links confirmed to exist
+- Cross-checked against code: `response_modalities=["TEXT"]` · `SILENCE_RMS=0.015` ·
+  `"think": False` · `MIN/MAX_GAIN=1.0/8.0` · cooldowns 2/10s · limits (100k chars, 100
+  connections, 512KB, 512 chars) · guard thresholds (word run 5 = `{4,}`, phrase loop 4 =
+  `{3,}`, 8x, 40 chars, 50% Hangul) — all match. The check surfaced `HARD_MAX_CHARS=2000`,
+  missing from the draft, which was added to the table.
+- Added a "start here" link at the top of both READMEs so the document does not become an orphan
+
+**Scope**: two new documents plus two README lines. **No code changes.**
+
 ## 4. Work Board
 
 Status: 🔴 Not started · 🟡 In progress · 🟢 Done · ⚪ Deferred (intentional)

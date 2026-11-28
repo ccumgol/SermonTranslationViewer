@@ -6,6 +6,7 @@ subtitles to a screen / OBS. It offers **two translation backends** — **online
 operator dashboard.
 
 > 📖 한국어: [README.md](README.md)
+> 📘 **Comprehensive work report (how it works + how to use it — start here)**: [docs/work-report_20261127.en.md](docs/work-report_20261127.en.md)
 > 🛠 Setup & operation manual: [docs/setup-guide.en.md](docs/setup-guide.en.md)
 > 🎓 Errors hit during development & how they were solved (educational): [docs/troubleshooting-log.en.md](docs/troubleshooting-log.en.md)
 

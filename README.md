@@ -5,6 +5,7 @@
 번역 백엔드를 운영자 화면에서 즉시 전환할 수 있습니다.
 
 > 📖 English: [README.en.md](README.en.md)
+> 📘 **종합 작업 리포트(구현 방법 + 사용 방법 — 이것부터 읽으세요)**: [docs/work-report_20261127.md](docs/work-report_20261127.md)
 > 🛠 설치·운영 매뉴얼: [docs/setup-guide.md](docs/setup-guide.md)
 > 🎓 개발 중 만난 에러와 해결 과정(교육용): [docs/troubleshooting-log.md](docs/troubleshooting-log.md)
 > 🧭 인수인계 보고서(전체 이해·개발 인계): [docs/handover.md](docs/handover.md)
